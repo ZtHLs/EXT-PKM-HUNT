@@ -2,7 +2,7 @@
 
 **Fila de hunts para o Top Catch semanal do PokeIdle.io**
 
-Extensão do Chrome · Manifest V3 · Versão 0.5.3
+Extensão do Chrome · Manifest V3 · Versão 0.5.4
 
 A extensão lê o **Mapa** e o **Top Catch** da Pokédex. Ela encontra as espécies que faltam na semana e percorre as hunts liberadas para a conta, do menor nível exigido ao maior, mesmo quando isso significa mudar de região.
 
@@ -16,7 +16,7 @@ Use **Recarregar sessão** para recalcular a fila ao mudar de conta, subir de n�
 
 Você pode fechar o painel da extensão ou usar outra aba enquanto a aba do PokeIdle.io continuar carregada. A fila também funciona em **Ultra Economia** e mantém o modo ativo.
 
-A leitura usa o mapa em modo lista e limpa filtros que esconderiam hunts. Em Outland, considera a faixa ativa no mapa. Entre duas hunts, a extensão aguarda os três segundos exigidos após o combate e respeita o tempo indicado pelo jogo antes de tentar de novo. [Termos do PokeIdle.io](https://pokeidle.io/termos)
+A leitura usa o mapa em modo lista e limpa filtros que esconderiam hunts. Em Outland, considera a faixa ativa no mapa. Entre duas hunts, a extensão aguarda os três segundos exigidos após o combate e respeita o tempo indicado pelo jogo antes de tentar de novo. Quando o indicador da cena demora a atualizar, a extensão verifica qual hunt está marcada como ativa no mapa. [Termos do PokeIdle.io](https://pokeidle.io/termos)
 
 ## Instalar no Chrome
 

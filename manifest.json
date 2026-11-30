@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Pokedex-HUNT Semanal",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "Encontra espécies pendentes no Top Catch e percorre as hunts liberadas por nível.",
   "permissions": ["activeTab"],
   "icons": {

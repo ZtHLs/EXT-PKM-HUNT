@@ -63,20 +63,30 @@
     });
   }
 
-  async function waitFor(read, signal, timeout = 6000) {
+  class GameTimeout extends Error {}
+
+  async function waitFor(read, signal, message, timeout = 6000, watchIds = []) {
     const deadline = Date.now() + timeout;
+    const observer = watchIds.length ? watchGame(signal, watchIds) : null;
     let lastError;
-    do {
-      signal?.throwIfAborted();
-      try {
-        const value = read();
-        if (value) return value;
-      } catch (error) {
-        lastError = error;
+    try {
+      while (true) {
+        signal.throwIfAborted();
+        try {
+          const value = read();
+          if (value) return value;
+        } catch (error) {
+          lastError = error;
+        }
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw new GameTimeout(message, {cause: lastError});
+        const delay = Math.min(250, remaining);
+        if (observer) await observer.wait(delay);
+        else await sleep(delay, signal);
       }
-      await sleep(250, signal);
-    } while (Date.now() < deadline);
-    throw lastError ?? new Error('O jogo não confirmou a ação no prazo esperado.');
+    } finally {
+      observer?.close();
+    }
   }
 
   async function clickWhenReady(selector, label, signal) {
@@ -85,7 +95,7 @@
         return document.querySelector(`.menu-topo ${selector}`) ?? document.querySelector(selector);
       }
       return one(selector, label);
-    }, signal);
+    }, signal, `O jogo não disponibilizou o controle para ${label}.`, 9000, ['modal-corpo']);
     signal.throwIfAborted();
     click(element);
   }
@@ -178,7 +188,8 @@
           return null;
         }
         return next;
-      }, signal, previousWeek ? 25000 : 12000);
+      }, signal, previousWeek ? 'O Top Catch ainda não mostrou a nova semana.'
+        : 'A lista semanal do Top Catch não terminou de carregar.', previousWeek ? 30000 : 15000, ['modal-corpo']);
     } finally {
       if (opened) closePanel(pokedexPanel);
     }
@@ -187,7 +198,8 @@
   async function mapList(signal) {
     await waitForPanel(signal, mapPanel);
     if (!panelOpen(mapPanel)) await clickWhenReady('button[data-modal="mapa"]', 'abrir mapa', signal);
-    const list = await waitFor(() => one('#mapa-modo [data-modo="lista"]', 'modo lista do mapa'), signal);
+    const list = await waitFor(() => one('#mapa-modo [data-modo="lista"]', 'modo lista do mapa'), signal,
+      'O Mapa não terminou de carregar o modo lista.', 9000, ['modal-corpo']);
     const unlocked = document.querySelector('#f-liberadas:not(:checked)');
     if (unlocked) click(unlocked);
     for (const id of ['#f-mapa', '#f-nivel-min', '#f-nivel-max']) {
@@ -205,9 +217,10 @@
     if (current.getAttribute('aria-checked') !== 'true') click(current);
   }
 
-  async function regionList(id, signal) {
+  async function regionList(id, signal, label = id) {
     const selector = `${availableRegions}[data-regiao="${CSS.escape(id)}"]`;
-    const tab = await waitFor(() => one(selector, 'região liberada'), signal);
+    const tab = await waitFor(() => one(selector, 'região liberada'), signal,
+      `O Mapa ainda não disponibilizou a região ${label}.`, 9000, ['modal-corpo']);
     if (tab.getAttribute('aria-selected') !== 'true') click(tab);
     return waitFor(() => {
       if (!panelOpen(mapPanel) || !document.querySelector(`${selector}[aria-selected="true"]`) || !document.querySelector('#ml-corpo')) return null;
@@ -215,7 +228,7 @@
       const footer = document.querySelector('#mapa-rodape-txt')?.textContent;
       const count = Number(clean(footer).match(/^\d+/)?.[0]);
       return count === rows.length && (rows.length || document.querySelector('#ml-vazio:not([hidden])')) ? rows : null;
-    }, signal);
+    }, signal, `A lista de hunts de ${label} não terminou de carregar.`, 10000, ['modal-corpo']);
   }
 
   async function discoverMap(signal) {
@@ -231,7 +244,7 @@
       let activeHunt;
       for (const region of regions) {
         signal.throwIfAborted();
-        const rows = await regionList(region.id, signal);
+        const rows = await regionList(region.id, signal, region.name);
         for (const row of rows) {
           if (row.getAttribute('aria-disabled') !== 'false' || row.disabled || row.classList.contains('travada')) continue;
           const name = clean(row.querySelector('.ml-nome')?.textContent);
@@ -308,13 +321,13 @@
       for (let attempt = 0; attempt < 3; attempt++) {
         if (!await waitForDeparture(session, retryAt, signal)) return false;
         await mapList(signal);
-        const rows = await regionList(target.regionId, signal);
+        const rows = await regionList(target.regionId, signal, target.region);
         const row = rows.find(entry => entry.dataset.slug === target.slug && entry.getAttribute('aria-disabled') === 'false');
         if (!row || target.minLevel > trainerLevel()) {
           throw new Error('A hunt saiu da lista de opções liberadas. Recarregue a sessão.');
         }
         const verifyByMap = ultraMode() || inTarget(target);
-        if (row.classList.contains('on') && verifyByMap) return true;
+        if (row.classList.contains('on')) return ultraMode() || !inTarget(target) ? 'map' : 'hud';
 
         sameAccount(session.account);
         if (Date.now() >= session.boundary) return false;
@@ -329,32 +342,41 @@
         const mobile = nodes('#hunt-analyser .ha-cacar')[0];
         if (mobile) click(mobile);
         const result = await waitFor(() => {
-          if (nodes('#confirmar:not(.hidden)').length) return {confirmation: true};
+          if (document.querySelector('#confirmar:not(.hidden)')) return {confirmation: true};
+          if (!verifyByMap && !ultraMode() && inTarget(target)) return {source: 'hud'};
+          if (panelOpen(mapPanel) && document.querySelector(`${listRows}.on[data-slug="${CSS.escape(target.slug)}"]`)) return {source: 'map'};
           if (!panelOpen(mapPanel)) return {accepted: true};
           return departureNotice(toast, previousNotice);
-        }, signal).catch(() => {
-          signal.throwIfAborted();
+        }, signal, `O jogo ainda não confirmou o pedido de entrada em ${target.name}.`, 10000,
+        ['modal-corpo', 'hud-hunt', 'eco-onde', 'toast']).catch(error => {
+          if (!(error instanceof GameTimeout)) throw error;
           return null;
         });
         if (result?.confirmation) throw new Error('O jogo pediu confirmação para trocar de hunt.');
-        if (!result?.accepted) {
-          retryAt = result?.retryAt ?? 0;
+        if (result?.source) return result.source;
+        if (result?.retryAt) {
+          retryAt = result.retryAt;
           closePanel(mapPanel);
           continue;
         }
-        if (verifyByMap || ultraMode()) {
-          for (let check = 0; check < 3; check++) {
-            if (check) await sleep(650, signal);
-            await mapList(signal);
-            const activeRows = await regionList(target.regionId, signal);
-            if (activeRows.some(entry => entry.dataset.slug === target.slug && entry.classList.contains('on'))) return true;
-            closePanel(mapPanel);
+        if (result?.accepted && !verifyByMap && !ultraMode()) {
+          try {
+            await waitFor(() => inTarget(target) || ultraMode(), signal, 'O indicador da hunt ainda não atualizou.', 1800, ['hud-hunt', 'eco-onde']);
+            if (!ultraMode()) return 'hud';
+          } catch (error) {
+            if (!(error instanceof GameTimeout)) throw error;
           }
-          throw new Error('O mapa ainda não confirmou a troca de hunt.');
-        } else {
-          await waitFor(() => inTarget(target), signal, 12000);
         }
-        return true;
+        status = {...status, message: `Conferindo no mapa a chegada em ${target.name}…`};
+        closePanel(mapPanel);
+        for (let check = 0; check < 3; check++) {
+          if (check) await sleep(1000, signal);
+          await mapList(signal);
+          const activeRows = await regionList(target.regionId, signal, target.region);
+          if (activeRows.some(entry => entry.dataset.slug === target.slug && entry.classList.contains('on'))) return 'map';
+          closePanel(mapPanel);
+        }
+        throw new Error(`O mapa não confirmou a entrada em ${target.name} (${target.region}). Recarregue a sessão para tentar novamente.`);
       }
       throw new Error('O jogo ainda não liberou a troca de hunt. Recarregue a sessão para tentar novamente.');
     } finally {
@@ -381,7 +403,7 @@
       week: progress.week,
       caught: progress.count,
       regions: map.regions,
-      hunt: ultraMode() ? session.hunt : currentHunt(),
+      hunt: ultraMode() || session.huntSource === 'map' ? session.hunt : currentHunt(),
       region: target?.region,
       regionRemaining: queue.regionRemaining,
       regionTotal: queue.regionTotal,
@@ -409,6 +431,7 @@
     sameAccount(account);
     return {progress, map, boundary, account, currentLevel: trainerLevel(), checkedAt, mapLevel: currentLevel,
       hunt: reusableMap ? cached.hunt : map.activeHunt,
+      huntSource: reusableMap ? cached.huntSource : undefined,
       mapAt: reusableMap ? cached.mapAt : Date.now()};
   }
 
@@ -419,7 +442,7 @@
     return element && {element, name: key(name), count};
   }
 
-  function watchGame(signal) {
+  function watchGame(signal, watchIds = []) {
     let resume;
     let observedPing;
     const observer = new MutationObserver(records => {
@@ -441,6 +464,11 @@
     for (const id of ['modal', 'confirmar']) {
       const panel = document.getElementById(id);
       if (panel) observer.observe(panel, {attributes: true, attributeFilter: ['class']});
+    }
+    for (const id of watchIds) {
+      const element = document.getElementById(id);
+      if (element) observer.observe(element, {subtree: true, childList: true, characterData: true,
+        attributes: true, attributeFilter: ['hidden', 'aria-selected', 'data-n']});
     }
     observer.observe(document.body, {childList: true});
     observePing();
@@ -464,6 +492,7 @@
   }
 
   async function run(session, signal) {
+    let weeklyRetryAt = 0;
     const check = () => {
       signal.throwIfAborted();
       sameAccount(session.account);
@@ -471,8 +500,17 @@
 
     async function refresh(rollover) {
       const previous = session.progress;
-      const next = await weekly(signal, rollover ? previous.week : undefined);
+      let next;
+      try {
+        next = await weekly(signal, rollover ? previous.week : undefined);
+      } catch (error) {
+        if (rollover || !(error instanceof GameTimeout)) throw error;
+        check();
+        weeklyRetryAt = Date.now() + 12000;
+        return true;
+      }
       check();
+      weeklyRetryAt = 0;
       if (next.week !== previous.week) {
         const fresh = await inspect(signal, {progress: next});
         sameAccount(session.account);
@@ -515,15 +553,17 @@
           updateStatus(session, queue);
           return;
         }
-        if (activeSlug !== target.slug || (!ultraMode() && !inTarget(target))) {
+        if (activeSlug !== target.slug || (session.huntSource === 'hud' && !ultraMode() && !inTarget(target))) {
           updateStatus(session, queue, {running: true, message: `Indo para ${target.name} · Nv ${target.minLevel.toLocaleString('pt-BR')}…`});
-          if (!await travel(session, target, signal)) continue;
+          const source = await travel(session, target, signal);
+          if (!source) continue;
           check();
           activeSlug = target.slug;
           session.hunt = target.name;
+          session.huntSource = source;
         }
         const hunt = session.map.hunts.find(entry => entry.slug === target.slug && entry.regionId === target.regionId);
-        if (!ultraMode()) hunt.primaryId = document.querySelector('#hud-hunt[data-poke-id]')?.dataset.pokeId;
+        if (!ultraMode() && inTarget(target)) hunt.primaryId = document.querySelector('#hud-hunt[data-poke-id]')?.dataset.pokeId;
         const confirmed = () => target.missing.some(name => session.progress.caught.has(name) ||
           (name === key(target.name) && session.progress.caughtIds.has(hunt.primaryId)));
         const waiting = 'Aguardando uma nova espécie no Top Catch.';
@@ -534,7 +574,10 @@
             await refresh(true);
             return;
           }
-          if (!ultraMode() && !inTarget(target)) throw new Error('A hunt ativa mudou. Recarregue a sessão.');
+          if (!ultraMode()) {
+            if (inTarget(target)) session.huntSource = 'hud';
+            else if (session.huntSource === 'hud') throw new Error('A hunt ativa mudou. Recarregue a sessão.');
+          }
           const ping = readCatchPing();
           if (ping && !seenPings.has(ping.element)) {
             seenPings.add(ping.element);
@@ -549,13 +592,14 @@
           }
           const free = canOpenPanel(pokedexPanel);
           const hinted = pendingCount > session.progress.count || Boolean(document.querySelector(catchBadge));
-          const refreshAt = session.checkedAt + (hinted ? 3000 : fallbackCheckMs);
+          const refreshAt = Math.max(weeklyRetryAt, session.checkedAt + (hinted ? 3000 : fallbackCheckMs));
           if (free && now >= refreshAt) {
             if (!await refresh(false)) return;
             queue = queueFor(session);
             continue;
           }
-          const message = free ? waiting : 'Aguardando o painel do jogo ficar livre.';
+          const message = !free ? 'Aguardando o painel do jogo ficar livre.'
+            : weeklyRetryAt ? 'O Top Catch demorou a carregar. A consulta será repetida automaticamente.' : waiting;
           updateStatus(session, queue, {running: true, message});
           await observer.wait(Math.max(250, Math.min(free ? refreshAt - now : 5000, session.boundary - now)));
         }
