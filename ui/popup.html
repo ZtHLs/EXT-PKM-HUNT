@@ -16,8 +16,17 @@
     <p id="progress" class="muted" hidden></p>
     <progress id="region-progress" aria-label="Espécies confirmadas na região da fila" hidden></progress>
     <dl id="session-details" hidden>
-      <div><dt>Nível do treinador</dt><dd id="trainer-level">—</dd></div>
-      <div><dt>Tempo de sessão</dt><dd id="session-time">00:00:00</dd></div>
+      <div>
+        <dt>Treinador</dt>
+        <dd id="trainer-name">—</dd>
+        <dd class="session-detail">Nível <span id="trainer-level">—</span></dd>
+      </div>
+      <div>
+        <dt>Capturas na sessão</dt>
+        <dd id="session-captures">0</dd>
+        <dd class="session-detail">Top Catch</dd>
+      </div>
+      <div class="session-clock"><dt>Tempo de sessão</dt><dd id="session-time">00:00:00</dd></div>
     </dl>
     <p id="status" class="status" role="status"></p>
     <div class="controls">
@@ -25,6 +34,7 @@
       <button id="stop" type="button" disabled>Parar progresso</button>
       <button id="refresh" type="button" disabled>Recarregar sessão</button>
     </div>
+    <footer class="credit">Feita por Thun</footer>
   </main>
 </body>
 </html>

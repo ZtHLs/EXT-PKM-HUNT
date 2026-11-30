@@ -15,6 +15,7 @@
   const availableRegions = `${regionTabs}:not(.mapa-area-travada):not(:disabled):not([aria-disabled="true"])`;
   const mapCacheMs = 120000;
   const fallbackCheckMs = 30000;
+  const ultraAccount = '\0ultra';
   let job = null;
   let lastSession;
   let refreshQueued = false;
@@ -112,7 +113,7 @@
 
   function liveAccount() {
     const account = clean(document.querySelector('#tr-nick')?.textContent);
-    return account && account !== '—' ? account : ultraMode() ? '\0ultra' : null;
+    return account && account !== '—' ? account : ultraMode() ? ultraAccount : null;
   }
 
   function currentAccount() {
@@ -121,9 +122,10 @@
     return account;
   }
 
-  function rememberTrainerLevel(account, value) {
+  function rememberTrainerLevel(account, value, name) {
     if (!account || !Number.isSafeInteger(value) || value < 1) return;
-    trainerSample = {account, value};
+    const previousName = trainerSample?.account === account ? trainerSample.name : undefined;
+    trainerSample = {account, value, name: name || previousName};
     const log = document.getElementById('hud-log');
     if (!log || trainerLogObserver) return;
     trainerLogObserver = new MutationObserver(records => {
@@ -138,8 +140,7 @@
     trainerLogObserver.observe(log, {childList: true});
   }
 
-  function levelForPanel() {
-    const account = liveAccount();
+  function levelForPanel(account) {
     if (!account) return undefined;
     if (!ultraMode()) rememberTrainerLevel(account, number(document.querySelector('#tr-level')?.textContent));
     return trainerSample?.account === account ? trainerSample.value : undefined;
@@ -153,7 +154,10 @@
     try {
       click(portrait);
       if (panelOpen('#pf-avatar')) {
-        rememberTrainerLevel(account, number(document.querySelector(`${modal} .pf-nivel b`)?.textContent));
+        const nickname = document.querySelector(`${modal} .pf-nick`);
+        const name = clean(Array.from(nickname?.childNodes ?? [])
+          .filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join(''));
+        rememberTrainerLevel(account, number(document.querySelector(`${modal} .pf-nivel b`)?.textContent), name);
       }
     } finally {
       closePanel('#pf-avatar');
@@ -449,6 +453,10 @@
         sessionClock = undefined;
       } else {
         sessionClock.week = progress.week;
+        if (sessionClock.endedAt == null) {
+          sessionClock.initialCount ??= progress.count;
+          sessionClock.captures = Math.max(0, progress.count - sessionClock.initialCount);
+        }
       }
     }
     status = {
@@ -711,8 +719,13 @@
   chrome.runtime.onMessage.addListener((request, sender, respond) => {
     if (sender.id !== chrome.runtime.id) return;
     const respondStatus = () => {
-      const clock = sessionClock?.account === liveAccount() ? sessionClock : undefined;
-      respond({...status, trainerLevel: levelForPanel(), sessionStartedAt: clock?.startedAt, sessionEndedAt: clock?.endedAt});
+      const account = liveAccount();
+      const clock = sessionClock?.account === account ? sessionClock : undefined;
+      const trainerName = account === ultraAccount
+        ? (trainerSample?.account === account ? trainerSample.name : undefined)
+        : account;
+      respond({...status, trainerName, trainerLevel: levelForPanel(account),
+        sessionCaptures: clock?.captures ?? 0, sessionStartedAt: clock?.startedAt, sessionEndedAt: clock?.endedAt});
     };
     if (request.action === 'status') {
       if (!job && weekDeadline && Date.now() >= weekDeadline && Date.now() - lastInspection >= 30000) startJob('refresh');

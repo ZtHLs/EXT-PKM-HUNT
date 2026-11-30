@@ -17,13 +17,16 @@ p { margin: 8px 0 14px; }
 #region-progress { width: 100%; height: 10px; accent-color: #ffc776; }
 #session-details:not([hidden]) {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
   margin: 12px 0;
 }
 #session-details > div { background: #252633; border-radius: 8px; padding: 8px 10px; }
 #session-details dt { color: #b2bece; font-size: .78rem; }
 #session-details dd { margin: 1px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+#trainer-name { overflow-wrap: anywhere; }
+#session-details .session-detail { color: #b2bece; font-size: .78rem; font-weight: 400; }
+#session-details .session-clock { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .status {
   background: #252633;
   border: 1px solid #464759;
@@ -47,5 +50,6 @@ button {
 }
 button.primary { background: #ffc776; color: #302114; border-color: #ffc776; font-weight: 650; }
 button:disabled { opacity: .5; cursor: default; }
+.credit { margin-top: 8px; color: #b2bece; font-size: .67rem; text-align: right; }
 
 :focus-visible { outline: 2px solid #ff9b95; outline-offset: 3px; }

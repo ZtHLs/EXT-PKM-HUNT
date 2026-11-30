@@ -21,8 +21,10 @@ async function initialize() {
     if (el('status').textContent !== message) show(message);
     el('status').dataset.state = response?.completed ? 'complete' : '';
     el('session-details').hidden = !response;
+    el('trainer-name').textContent = response?.trainerName || '—';
     const trainerLevel = response?.trainerLevel;
     el('trainer-level').textContent = Number.isSafeInteger(trainerLevel) ? trainerLevel.toLocaleString('pt-BR') : '—';
+    el('session-captures').textContent = (response?.sessionCaptures ?? 0).toLocaleString('pt-BR');
     el('session-time').textContent = sessionDuration(response?.sessionStartedAt, response?.sessionEndedAt);
     const stopping = Boolean(response?.stopping);
     const busy = response?.checking || response?.running;
