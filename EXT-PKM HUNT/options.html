@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Opções da captura semanal</title>
+  <link rel="stylesheet" href="ui.css">
+  <script defer src="options.js"></script>
+</head>
+<body>
+  <main>
+    <header class="identity">
+      <span class="capture-mark" aria-hidden="true"></span>
+      <h1>Captura semanal</h1>
+    </header>
+    <p>Importe as hunts em <a href="https://pokeidleguide.io/#pokedex" target="_blank" rel="noreferrer">PokéIdle Hub → Pokédex</a>. Use a aba Captura e Shiny sem filtros e clique em Importar catálogo no ícone da extensão.</p>
+    <form id="settings">
+      <label>Parar ao atingir este milestone (opcional)
+        <input id="milestone" type="number" min="1" step="1" placeholder="Todas as hunts liberadas">
+      </label>
+      <h2>Integração com o jogo</h2>
+      <p class="muted">Informe seletores CSS dos controles e elementos no jogo. Para clicar em botão, link ou rótulo pelo texto exato, use <code>texto:Nome</code>. Nas sequências, use um seletor por linha.</p>
+      <div id="fields"></div>
+      <button class="primary" type="submit">Salvar opções</button>
+      <p id="status" role="status"></p>
+    </form>
+  </main>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Captura Semanal para PokeIdle",
+  "version": "0.2.0",
+  "description": "Organiza hunts por nível e acompanha as espécies do Top Catch semanal.",
+  "permissions": ["storage", "activeTab"],
+  "action": {"default_popup": "popup.html"},
+  "options_page": "options.html",
+  "content_scripts": [
+    {
+      "matches": ["https://pokeidle.io/app*"],
+      "js": ["core.js", "game.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://pokeidleguide.io/*"],
+      "js": ["core.js", "guide.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
