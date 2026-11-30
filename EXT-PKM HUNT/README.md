@@ -2,7 +2,11 @@
 
 **Captura semanal para Pokeidle.io · Extensão do Chrome · v0.2.0**
 
-A extensão organiza as hunts que seu nível de treinador libera e acompanha as espécies que ainda faltam no Top Catch da semana. O **Lançar até Capturar** do VIP executa os arremessos. Quando o jogo registra a espécie no ranking semanal, a extensão passa para a próxima hunt.
+## Propósito
+
+A EXT-PKM HUNT reduz o trabalho manual de trocar de hunt para completar os marcos semanais do Top Catch no Pokeidle.io. Ela usa o nível do treinador e o catálogo de hunts para encontrar espécies ainda não registradas na semana. O **Lançar até Capturar** do VIP executa os arremessos. A extensão troca de hunt quando confirma a espécie na lista semanal.
+
+> **Riscos de uso.** O uso da extensão é por conta e risco do usuário. O desenvolvedor não se responsabiliza por suspensões, banimentos ou outras penalidades aplicadas à conta pelo Pokeidle.io. Consulte as regras atuais do jogo antes de usar a extensão.
 
 > **Estado da integração.** A fila foi testada em simulação. O catálogo do guia público foi conferido. A configuração dos controles da conta ainda precisa ser validada em uma sessão real do Pokeidle.io.
 

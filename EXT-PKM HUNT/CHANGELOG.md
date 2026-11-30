@@ -1,5 +1,14 @@
 # Histórico de mudanças
 
+## Ajuste de documentação · 30/11/2026
+
+| Arquivo | Modificação | Antes | Depois |
+| --- | --- | --- | --- |
+| `README.md` | Seção Propósito e aviso de riscos. | A introdução descrevia o fluxo e o estado da integração. | O README também explica por que a extensão existe e registra que o uso e o risco de penalidades na conta são de responsabilidade do usuário. |
+| `CHANGELOG.md` | Registro do ajuste documental. | O histórico terminava na entrega da versão 0.2.0. | O histórico identifica a mudança no README. |
+
+**Validação.** Propósito e aviso conferidos no README. A extensão continua na versão 0.2.0.
+
 ## 0.2.0 · 30/11/2026
 
 | Arquivo | Modificação | Antes | Depois |
