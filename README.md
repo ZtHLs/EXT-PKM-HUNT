@@ -2,7 +2,7 @@
 
 **Fila de hunts para o Top Catch semanal do PokeIdle.io**
 
-Extensão do Chrome · Manifest V3 · Versão 0.5.11
+Extensão do Chrome · Manifest V3 · Versão 0.5.12
 
 A extensão lê o **Mapa** e o **Top Catch** da Pokédex. Ela encontra as espécies que faltam na semana e percorre as hunts liberadas para a conta, do menor nível exigido ao maior, mesmo quando isso significa mudar de região.
 
