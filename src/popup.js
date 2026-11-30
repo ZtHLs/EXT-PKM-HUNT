@@ -12,9 +12,8 @@ async function initialize() {
   let commandPending = false;
   let commandVersion = 0;
   async function catalogStatus() {
-    const {catalog, catalogAt, milestone} = await chrome.storage.local.get(['catalog', 'catalogAt', 'milestone']);
-    const date = catalogAt ? new Date(catalogAt).toLocaleDateString('pt-BR') : '';
-    const inventory = catalog?.length ? `${catalog.length} hunts${date ? ` · atualizado em ${date}` : ''}` : 'Importe um catálogo em Opções';
+    const {catalog, milestone, source} = await chrome.storage.local.get(['catalog', 'milestone', 'source']);
+    const inventory = source === 'manual' ? `Catálogo manual · ${catalog?.length ?? 0} hunts` : 'Mapa e Pokédex do jogo';
     const goal = milestone ? `meta de ${milestone} espécies` : 'todas as hunts liberadas';
     el('catalog').textContent = `${inventory} · ${goal}`;
   }
@@ -22,9 +21,21 @@ async function initialize() {
     const message = response?.error ?? response?.message ?? 'Recarregue a aba para conectar a extensão.';
     if (el('status').textContent !== message) show(message);
     const stopping = Boolean(response?.stopping);
-    el('start').disabled = !response || Boolean(response.running);
+    const busy = response?.checking || response?.running;
+    el('start').disabled = !response?.ready || busy;
     el('stop').disabled = !response?.running || stopping;
+    el('refresh').disabled = !response || busy;
     el('stop').textContent = stopping ? 'Parando…' : 'Parar progresso semanal';
+    const details = [];
+    if (response?.week) details.push(`${response.week} · ${response.caught} no Top Catch`);
+    if (response?.hunt) details.push(`Hunt atual: ${response.hunt}`);
+    if (response?.region && response.regionRemaining != null) {
+      details.push(`${response.region} · faltam ${response.regionRemaining} de ${response.regionTotal} espécies liberadas`);
+    }
+    if (response?.regions != null) details.push(`${response.regions} regiões liberadas · ${response.pending} espécies pendentes`);
+    const progress = details.join('\n');
+    if (el('progress').textContent !== progress) el('progress').textContent = progress;
+    el('progress').hidden = !progress;
   }
   async function send(action) {
     const poll = action === 'status';
@@ -36,6 +47,7 @@ async function initialize() {
       commandVersion++;
       el('start').disabled = true;
       el('stop').disabled = true;
+      el('refresh').disabled = true;
     }
     const version = commandVersion;
     try {
@@ -51,8 +63,8 @@ async function initialize() {
 
   await catalogStatus();
   if (game) {
-    for (const action of ['start', 'stop']) el(action).addEventListener('click', () => send(action));
-    await send('status');
+    for (const action of ['start', 'stop', 'refresh']) el(action).addEventListener('click', () => send(action));
+    await send('inspect');
     setInterval(() => send('status'), 1000);
   } else {
     show('Abra uma aba do jogo para iniciar ou use Opções para configurar a extensão.');

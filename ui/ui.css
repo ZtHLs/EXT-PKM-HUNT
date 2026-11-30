@@ -28,6 +28,7 @@ h1 { margin: 0; font-size: 1.4rem; }
 h2 { margin: 20px 0 10px; font-size: 1.1rem; }
 p { margin: 8px 0 14px; }
 .muted, small { color: #b2bece; }
+#progress { white-space: pre-line; }
 .status {
   background: #252633;
   border: 1px solid #464759;
@@ -61,6 +62,7 @@ input, textarea {
   margin-top: 4px;
 }
 textarea { resize: vertical; }
+input[type="checkbox"] { display: inline; width: auto; margin: 0 6px 0 0; }
 a { color: #ffc776; }
 
 :focus-visible { outline: 2px solid #ff9b95; outline-offset: 3px; }

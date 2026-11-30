@@ -26,7 +26,9 @@ const sequences = new Set(['openWeekly', 'closeWeekly', 'openMap', 'confirmTrave
 const el = id => document.getElementById(id);
 
 async function initialize() {
-  const {profile, milestone, catalog} = await chrome.storage.local.get(['profile', 'milestone', 'catalog']);
+  const {profile, milestone, catalog, source} = await chrome.storage.local.get(['profile', 'milestone', 'catalog', 'source']);
+  const manual = el('manual');
+  manual.checked = source === 'manual';
   const showCatalog = count => {
     el('catalog-summary').textContent = count ? `${count} hunts no catálogo salvo.` : 'Nenhum catálogo salvo.';
   };
@@ -70,11 +72,17 @@ async function initialize() {
     }
     el('fields').append(fieldset);
   }
+  const updateMode = () => {
+    el('manual-fields').hidden = catalogForm.hidden = !manual.checked;
+    for (const control of el('fields').querySelectorAll('input, textarea')) control.disabled = !manual.checked;
+  };
+  manual.addEventListener('change', updateMode);
+  updateMode();
   el('settings').addEventListener('submit', async event => {
     event.preventDefault();
     try {
       const profile = {};
-      for (const [, fields] of groups) {
+      for (const [, fields] of (manual.checked ? groups : [])) {
         for (const [id] of fields) {
           profile[id] = el(id).value.trim();
           for (const selector of profile[id].split('\n').map(value => value.trim()).filter(Boolean)) {
@@ -90,8 +98,10 @@ async function initialize() {
       }
       const milestone = el('milestone').value ? Number(el('milestone').value) : null;
       if (milestone !== null && (!Number.isSafeInteger(milestone) || milestone < 1)) throw new Error('Informe um milestone inteiro positivo.');
-      await chrome.storage.local.set({profile, milestone});
-      el('status').textContent = 'Opções salvas. Reinicie a automação se ela estiver em andamento.';
+      const preferences = {milestone, source: manual.checked ? 'manual' : 'automatic'};
+      if (manual.checked) preferences.profile = profile;
+      await chrome.storage.local.set(preferences);
+      el('status').textContent = 'Opções salvas. Recarregue a sessão para aplicar as mudanças.';
     } catch (error) {
       el('status').textContent = error.message;
     }

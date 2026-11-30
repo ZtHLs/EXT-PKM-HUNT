@@ -64,5 +64,30 @@ globalThis.WeeklyCatch = (() => {
     return {week: clean(week), caught, count};
   }
 
-  return {clean, key, number, level, catalogFromText, plan, snapshot};
+  function planMap(hunts, caught) {
+    const byRegion = new Map();
+    const all = new Set();
+    for (const hunt of hunts) {
+      const region = byRegion.get(hunt.regionId) ?? {pending: new Set(), total: new Set(), targets: []};
+      byRegion.set(hunt.regionId, region);
+      const missing = [];
+      for (const name of hunt.species) {
+        const species = key(name);
+        region.total.add(species);
+        if (caught.has(species)) continue;
+        all.add(species);
+        region.pending.add(species);
+        missing.push(species);
+      }
+      if (missing.length) region.targets.push({...hunt, missing});
+    }
+    for (const region of byRegion.values()) {
+      if (!region.targets.length) continue;
+      region.targets.sort((a, b) => a.minLevel - b.minLevel);
+      return {target: region.targets[0], regionRemaining: region.pending.size, regionTotal: region.total.size, pending: all.size};
+    }
+    return {pending: 0};
+  }
+
+  return {clean, key, number, level, catalogFromText, plan, planMap, snapshot};
 })();

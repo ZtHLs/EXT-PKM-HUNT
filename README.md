@@ -2,13 +2,13 @@
 
 **Fila de hunts para o Top Catch semanal do PokeIdle.io**
 
-Extensão do Chrome · Manifest V3 · Versão 0.3.1
+Extensão do Chrome · Manifest V3 · Versão 0.4.0
 
-[Instalar no Chrome](#instalar-no-chrome) · [Primeira hunt](#preparar-a-primeira-hunt) · [Configurar seletores](#configurar-os-seletores) · [Resolver problemas](#resolver-problemas) · [Estrutura do projeto](#estrutura-do-projeto)
+[Instalar no Chrome](#instalar-no-chrome) · [Usar o modo automático](#usar-o-modo-automático) · [Recarregar a semana](#recarregar-a-semana) · [Integração manual](#integração-manual) · [Resolver problemas](#resolver-problemas)
 
-A extensão monta uma fila com as espécies que faltam no seu Top Catch semanal e que estão liberadas para o seu nível. A cada hunt, aciona **Lançar até Capturar**, o recurso VIP do jogo, e consulta o ranking antes de seguir para o próximo alvo. Você pode parar a fila pelo painel ou definir uma meta para encerrar ao atingir um total de espécies.
+A extensão consulta o **Mapa** e a aba **Top Catch** da Pokédex na conta aberta. A fila reúne as espécies pendentes nas hunts liberadas e avança na ordem das regiões do jogo. A cada hunt, a extensão aciona **Lançar até Capturar**, o recurso VIP, e confere no Top Catch o que foi registrado.
 
-> **Estado da integração.** Os seletores finais e a captura de ponta a ponta ainda precisam ser confirmados em uma sessão VIP. Use a extensão conforme as regras de automação e os limites do jogo. [Termos do PokeIdle.io](https://pokeidle.io/termos)
+> **Estado da integração.** A leitura foi implementada com a interface publicada do jogo e validada em simulação. O fluxo completo ainda precisa ser confirmado em uma sessão VIP autenticada. [Termos do PokeIdle.io](https://pokeidle.io/termos)
 
 ## Instalar no Chrome
 
@@ -20,7 +20,27 @@ A extensão monta uma fila com as espécies que faltam no seu Top Catch semanal 
 
 Para atualizar uma instalação local, pare a fila, substitua os arquivos na pasta carregada, clique em **Recarregar** no cartão da extensão em `chrome://extensions` e atualize a aba do jogo. [Guia oficial do Chrome](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world)
 
-## Preparar a primeira hunt
+## Usar o modo automático
+
+1. Entre no jogo com sua conta VIP, deixe um Pokémon ativo e selecione uma Pokébola em estoque nas automações.
+2. Desligue **Lançar até Capturar** e **Lançar sem Parar**. Abra o painel da extensão na aba do jogo. Ele consulta o Top Catch semanal, abre o Mapa em modo lista e lê as regiões e hunts liberadas.
+3. Confira a **hunt atual**, a região da fila e quantas espécies liberadas faltam nela. O cálculo é por espécie. Uma espécie que aparece em duas hunts da mesma região conta uma vez.
+4. Clique em **Iniciar progresso semanal** quando o painel liberar o botão. A fila começa pela primeira região com pendências e, dentro dela, pela hunt pendente de menor nível. Quando a região acaba, o painel mostra a próxima.
+5. Use **Parar progresso semanal** para interromper a fila. Aguarde o painel confirmar a parada antes de trocar de conta, recarregar ou fechar a aba.
+
+O nível da conta e os bloqueios exibidos no mapa determinam o acesso. Por exemplo, desbloquear Paldea no nível 75.000 ainda deixa fora da fila as hunts da região que exigem um nível maior, até 180.000. Em Outland, a leitura usa a faixa exibida no mapa. A consulta alterna o mapa para lista e limpa filtros que esconderiam hunts.
+
+Em **Opções**, a meta é opcional. Para testar uma captura, informe o total semanal atual mais um em **Parar ao atingir este milestone**. A fila encerra assim que o Top Catch confirma esse total.
+
+## Recarregar a semana
+
+Clique em **Recarregar sessão** para consultar novamente a Pokédex e o mapa e calcular a fila com o período atual. A ação também serve após subir de nível, trocar a faixa de Outland ou alterar a meta.
+
+Se a semana virar durante a captura, a extensão encerra o modo VIP que ativou, aguarda o jogo apresentar o novo período e recalcula a fila. Quando a leitura termina, o painel mostra o novo período e volta a liberar **Iniciar progresso semanal** se houver alvos.
+
+## Integração manual
+
+Ative **Usar catálogo e seletores manuais** em **Opções** para usar o fluxo com configuração de seletores e importação de catálogo.
 
 ### 1. Importe as hunts
 
@@ -72,6 +92,8 @@ Na tela correspondente do jogo, clique com o botão direito no elemento e escolh
 | O que apareceu | O que conferir |
 | --- | --- |
 | A extensão não aparece ou o painel pede para recarregar | Selecione a pasta que contém `manifest.json` e recarregue a aba do jogo. |
+| O botão Iniciar está bloqueado | Aguarde a leitura do mapa e do Top Catch. O painel informa se a meta foi atingida, se faltam alvos ou se há um controle do jogo indisponível. |
+| O jogo ainda mostra a semana anterior | Aguarde o novo período aparecer no Top Catch e clique em **Recarregar sessão**. |
 | Linha inválida ao importar | Cole as quatro colunas diretamente da planilha. A mensagem identifica a primeira linha com problema. |
 | Zero ou vários controles encontrados | Abra a tela correspondente do jogo e confira a quantidade de elementos visíveis que o seletor encontra. |
 | Lista semanal incompleta | Confira se o painel expõe todos os nomes e se o contador mostra o total pessoal da mesma semana. |
@@ -89,6 +111,8 @@ Na tela correspondente do jogo, clique com o botão direito no elemento e escolh
 | `README.md` | Instalação, uso, seletores e histórico. |
 
 ## Histórico
+
+**0.4.0** · O modo padrão lê as regiões e hunts liberadas no Mapa e as capturas no Top Catch. O painel mostra a hunt atual, a progressão por região e a nova ação de recarregar a sessão.
 
 **0.3.1** · O manifesto e o README ficam na raiz. Os scripts passaram para `src/` e as telas para `ui/`. O painel ganhou ações explícitas para iniciar e parar o progresso semanal e mostra quando está encerrando a fila.
 

@@ -14,7 +14,7 @@
       <span class="capture-mark" aria-hidden="true"></span>
       <h1>Captura semanal</h1>
     </header>
-    <form id="catalog-form">
+    <form id="catalog-form" hidden>
       <h2>Catálogo de hunts</h2>
       <p id="catalog-summary" class="muted"></p>
       <label>Cole quatro colunas de uma planilha
@@ -28,9 +28,12 @@
       <label>Parar ao atingir este milestone (opcional)
         <input id="milestone" type="number" min="1" step="1" placeholder="Todas as hunts liberadas">
       </label>
-      <h2>Integração com o jogo</h2>
-      <p class="muted">Informe seletores CSS dos controles e elementos no jogo. Para clicar em botão, link ou rótulo pelo texto exato, use <code>texto:Nome</code>. Nas sequências, use um seletor por linha.</p>
-      <div id="fields"></div>
+      <label><input id="manual" type="checkbox"> Usar catálogo e seletores manuais</label>
+      <div id="manual-fields" hidden>
+        <h2>Integração manual</h2>
+        <p class="muted">Use seletores CSS ou <code>texto:Nome</code> para clicar pelo texto exato. Nas sequências, use um seletor por linha.</p>
+        <div id="fields"></div>
+      </div>
       <button class="primary" type="submit">Salvar opções</button>
       <p id="status" role="status"></p>
     </form>
