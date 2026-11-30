@@ -10,6 +10,7 @@
   const pokedexPanel = '#dex-painel';
   const weeklyPanel = '#tc';
   const mapPanel = '#mapa-principal';
+  const faintedRows = '#caidos-lista > .caido';
   const listRows = '#ml-corpo .ml-linha[data-slug]';
   const regionTabs = '#f-regiao [data-regiao]';
   const availableRegions = `${regionTabs}:not(.mapa-area-travada):not(:disabled):not([aria-disabled="true"])`;
@@ -23,7 +24,9 @@
   let weekDeadline = 0;
   let sessionClock;
   let trainerSample;
-  let trainerLogObserver;
+  let sceneObserver;
+  let wildLevelSample;
+  const previousFaintedRows = new WeakSet();
   let status = {message: 'Verificando o jogo ao abrir o painel.', running: false};
 
   function ultraMode() {
@@ -126,18 +129,67 @@
     if (!account || !Number.isSafeInteger(value) || value < 1) return;
     const previousName = trainerSample?.account === account ? trainerSample.name : undefined;
     trainerSample = {account, value, name: name || previousName};
+  }
+
+  function huntScope(account) {
+    if (!account || !status.hunt) return null;
+    const name = key(status.hunt);
+    if (!ultraMode() && lastSession?.huntSource !== 'map' && key(currentHunt()) !== name) return null;
+    return {name, identity: JSON.stringify([account, status.huntSlug ?? name])};
+  }
+
+  function readWildLevel(node, huntName, fromLog) {
+    if (node.nodeType !== Node.ELEMENT_NODE) return undefined;
+    if (fromLog) {
+      const text = key(node.textContent);
+      const entry = text.match(/^(?:✨\s*shiny\s+)?(?:capturado|caught): (.+?) (?:nv|lv)\s*([\d., ]+) \(q/)
+        ?? text.match(/^(.+?)(?: (?:lutava no|fought at|peleaba en el))? (?:nv|lv)\s*([\d., ]+) (?:e entrou na equipe|and joined your team|y entro al equipo|escapou e sumiu|broke free and fled|escapo y desaparecio)\b/);
+      if (entry?.[1] === huntName) return number(entry[2]);
+      return undefined;
+    }
+    if (previousFaintedRows.has(node)) return undefined;
+    const label = node.querySelector('.caido-quem');
+    const level = clean(label?.querySelector('b')?.textContent);
+    if (!level || key(clean(label.textContent).slice(0, -level.length)) !== huntName) return undefined;
+    return number(level.match(/^(?:nv|lv)\s*([\d., ]+)$/i)?.[1]);
+  }
+
+  function rememberWildLevel(scope, level) {
+    if (Number.isSafeInteger(level) && level > 0) wildLevelSample = {identity: scope.identity, level};
+  }
+
+  function observeScene() {
+    if (sceneObserver) return;
     const log = document.getElementById('hud-log');
-    if (!log || trainerLogObserver) return;
-    trainerLogObserver = new MutationObserver(records => {
-      if (!ultraMode() || trainerSample?.account !== liveAccount()) return;
+    const fainted = document.getElementById('caidos-lista');
+    if (!log && !fainted) return;
+    sceneObserver = new MutationObserver(records => {
+      const account = liveAccount();
+      const scope = huntScope(account);
+      const trainer = ultraMode() && trainerSample?.account === account ? trainerSample : null;
       for (const record of records) {
         for (const node of record.addedNodes) {
-          const match = key(node.textContent).match(/^voce subiu para o nivel (\d+)$/);
-          if (match) trainerSample.value = Number(match[1]);
+          if (trainer && record.target === log) {
+            const match = key(node.textContent).match(/^voce subiu para o nivel (\d+)$/);
+            if (match) trainer.value = Number(match[1]);
+          }
+          if (scope) rememberWildLevel(scope, readWildLevel(node, scope.name, record.target === log));
         }
       }
     });
-    trainerLogObserver.observe(log, {childList: true});
+    if (log) sceneObserver.observe(log, {childList: true});
+    if (fainted) sceneObserver.observe(fainted, {childList: true});
+  }
+
+  function wildLevelForPanel(account) {
+    const scope = huntScope(account);
+    if (!scope) return undefined;
+    if (wildLevelSample?.identity !== scope.identity && !ultraMode()) {
+      for (const row of document.querySelectorAll(`#caidos:not(.hidden) ${faintedRows}`)) {
+        rememberWildLevel(scope, readWildLevel(row, scope.name, false));
+      }
+    }
+    return wildLevelSample?.identity === scope.identity ? wildLevelSample.level : undefined;
   }
 
   function levelForPanel(account) {
@@ -303,7 +355,7 @@
             throw new Error('Uma hunt liberada não apresentou nome e nível no mapa.');
           }
           const others = row.querySelector('.ml-outras')?.textContent.split(':').slice(1).join(':') ?? '';
-          if (row.classList.contains('on')) activeHunt = name;
+          if (row.classList.contains('on')) activeHunt = {name, region: region.name, slug: row.dataset.slug};
           hunts.push({name, minLevel, region: region.name, regionId: region.id, slug: row.dataset.slug,
             species: [...new Set([name, ...others.split(',').map(clean).filter(Boolean)])]});
         }
@@ -383,6 +435,7 @@
       if (Date.now() >= session.boundary || !row.isConnected || exitControl()?.disabled) return null;
       const toast = document.querySelector('#toast');
       const previousNotice = toast?.firstChild;
+      for (const fainted of document.querySelectorAll(faintedRows)) previousFaintedRows.add(fainted);
       click(row);
       const mobile = nodes('#hunt-analyser .ha-cacar')[0];
       if (mobile) click(mobile);
@@ -454,6 +507,7 @@
     const {progress, map} = session;
     const {target} = queue;
     const completed = !running && !target;
+    const hunt = ultraMode() || session.huntSource === 'map' ? session.hunt : currentHunt();
     if (sessionClock) {
       if (sessionClock.account !== session.account || (sessionClock.week && sessionClock.week !== progress.week)) {
         sessionClock = undefined;
@@ -472,7 +526,9 @@
       week: progress.week,
       caught: progress.count,
       regions: map.regions,
-      hunt: ultraMode() || session.huntSource === 'map' ? session.hunt : currentHunt(),
+      hunt,
+      huntRegion: hunt && hunt === session.hunt ? session.huntRegion : undefined,
+      huntSlug: hunt && hunt === session.hunt ? session.huntSlug : undefined,
       region: target?.region,
       regionRemaining: queue.regionRemaining,
       regionTotal: queue.regionTotal,
@@ -500,7 +556,9 @@
     await readUltraLevel(account, signal, force);
     sameAccount(account);
     return {progress, map, boundary, account, currentLevel: trainerLevel(), checkedAt, mapLevel: currentLevel,
-      hunt: reusableMap ? cached.hunt : map.activeHunt,
+      hunt: reusableMap ? cached.hunt : map.activeHunt?.name,
+      huntRegion: reusableMap ? cached.huntRegion : map.activeHunt?.region,
+      huntSlug: reusableMap ? cached.huntSlug : map.activeHunt?.slug,
       huntSource: reusableMap ? cached.huntSource : undefined,
       mapAt: reusableMap ? cached.mapAt : Date.now(),
       mapCount: reusableMap ? cached.mapCount : progress.count};
@@ -633,6 +691,8 @@
           check();
           activeSlug = target.slug;
           session.hunt = target.name;
+          session.huntRegion = target.region;
+          session.huntSlug = target.slug;
           session.huntSource = source;
         }
         const hunt = session.map.hunts.find(entry => entry.slug === target.slug && entry.regionId === target.regionId);
@@ -725,12 +785,13 @@
   chrome.runtime.onMessage.addListener((request, sender, respond) => {
     if (sender.id !== chrome.runtime.id) return;
     const respondStatus = () => {
+      observeScene();
       const account = liveAccount();
       const clock = sessionClock?.account === account ? sessionClock : undefined;
       const trainerName = account === ultraAccount
         ? (trainerSample?.account === account ? trainerSample.name : undefined)
         : account;
-      respond({...status, trainerName, trainerLevel: levelForPanel(account),
+      respond({...status, trainerName, trainerLevel: levelForPanel(account), pokemonLevel: wildLevelForPanel(account),
         sessionCaptures: clock?.captures ?? 0, sessionStartedAt: clock?.startedAt, sessionEndedAt: clock?.endedAt});
     };
     if (request.action === 'status') {

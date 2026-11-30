@@ -12,14 +12,23 @@ async function initialize() {
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
   const url = tab?.url ? new URL(tab.url) : null;
   const game = url?.origin === 'https://pokeidle.io' && /^\/app\/?$/.test(url.pathname);
-  const show = message => { el('status').textContent = message; };
+  const show = message => { el('status-message').textContent = message; };
   let reading = false;
   let commandPending = false;
   let commandVersion = 0;
   function render(response) {
     const message = response?.error ?? response?.message ?? 'Recarregue a aba para conectar a extensão.';
-    if (el('status').textContent !== message) show(message);
+    if (el('status-message').textContent !== message) show(message);
     el('status').dataset.state = response?.completed ? 'complete' : '';
+    let huntContext = '';
+    if (response?.hunt) {
+      const level = Number.isSafeInteger(response.pokemonLevel) ? ` · Nv. ${response.pokemonLevel.toLocaleString('pt-BR')}` : '';
+      huntContext = `Hunt atual: ${response.hunt}${level}`;
+      if (response.huntRegion) huntContext += `\nMapa: ${response.huntRegion}`;
+    }
+    const hunt = el('hunt-context');
+    if (hunt.textContent !== huntContext) hunt.textContent = huntContext;
+    hunt.hidden = !huntContext;
     el('session-details').hidden = !response;
     el('trainer-name').textContent = response?.trainerName || '—';
     const trainerLevel = response?.trainerLevel;
@@ -34,7 +43,6 @@ async function initialize() {
     el('stop').textContent = stopping ? 'Parando…' : 'Parar progresso';
     const details = [];
     if (response?.week) details.push(`${response.week} · ${response.caught} no Top Catch`);
-    if (response?.hunt) details.push(`Hunt atual: ${response.hunt}`);
     const bar = el('region-progress');
     bar.hidden = !response?.region || !response.regionTotal;
     if (!bar.hidden) {
@@ -81,4 +89,4 @@ async function initialize() {
   }
 }
 
-initialize().catch(error => { el('status').textContent = error.message; });
+initialize().catch(error => { el('status-message').textContent = error.message; });

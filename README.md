@@ -2,7 +2,7 @@
 
 **Fila de hunts para o Top Catch semanal do PokeIdle.io**
 
-Extensão do Chrome · Manifest V3 · Versão 0.5.10
+Extensão do Chrome · Manifest V3 · Versão 0.5.11
 
 A extensão lê o **Mapa** e o **Top Catch** da Pokédex. Ela encontra as espécies que faltam na semana e percorre as hunts liberadas para a conta, do menor nível exigido ao maior, mesmo quando isso significa mudar de região.
 
@@ -10,7 +10,7 @@ A extensão lê o **Mapa** e o **Top Catch** da Pokédex. Ela encontra as espéc
 
 1. Abra o PokeIdle.io com sua conta e clique no ícone **PokeCatch [SEMANAL]**. O painel consulta o jogo automaticamente.
 2. Clique em **Começar progresso**. A extensão entra na primeira hunt pendente e só avança quando o Top Catch confirma uma espécie que faltava naquela hunt. Em contas VIP, o **Lançar sem Parar** do jogo pode ficar ligado durante todo o processo.
-3. Acompanhe a hunt atual, o nome e o nível do treinador, as novas capturas confirmadas no Top Catch durante a sessão e o tempo decorrido. **Parar progresso** interrompe as trocas de hunt e congela a contagem e o cronômetro. Os arremessos continuam conforme a opção ativa no jogo.
+3. O cartão de status mostra a hunt, o mapa atual e o nível do Pokémon selvagem assim que o jogo informa esse dado. Acompanhe também o treinador, as novas capturas confirmadas no Top Catch e o tempo decorrido. **Parar progresso** interrompe as trocas de hunt e congela a contagem e o cronômetro. Os arremessos continuam conforme a opção ativa no jogo.
 
 Use **Recarregar sessão** para recalcular a fila ao mudar de conta, subir de nível ou iniciar uma nova semana. Se houver progresso em andamento, a extensão interrompe as trocas de hunt e recalcula a fila. Se a semana virar durante o progresso, ela consulta o novo período automaticamente.
 

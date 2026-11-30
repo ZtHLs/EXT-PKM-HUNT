@@ -35,6 +35,8 @@ p { margin: 8px 0 14px; }
   min-height: 45px;
   overflow-wrap: anywhere;
 }
+.status p { margin: 0; }
+#hunt-context { margin-top: 6px; white-space: pre-line; }
 .status[data-state="complete"] { border-color: #6ba786; }
 .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .controls .primary { grid-column: 1 / -1; }
