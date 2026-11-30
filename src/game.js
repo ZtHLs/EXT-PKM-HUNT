@@ -48,7 +48,7 @@
     });
   }
 
-  async function waitFor(read, signal, timeout = 6000, interval = 250) {
+  async function waitFor(read, signal, timeout = 6000) {
     const deadline = Date.now() + timeout;
     let lastError;
     do {
@@ -59,7 +59,7 @@
       } catch (error) {
         lastError = error;
       }
-      await sleep(interval, signal);
+      await sleep(250, signal);
     } while (Date.now() < deadline);
     throw lastError ?? new Error('O jogo não confirmou a ação no prazo esperado.');
   }
@@ -214,9 +214,48 @@ function currentHunt() {
     return key(currentHunt()) === key(target.name);
   }
 
+  async function waitForDeparture(session, retryAt, signal) {
+    let clearSince;
+    let combatUntil;
+    while (true) {
+      signal.throwIfAborted();
+      const now = Date.now();
+      if (now >= session.boundary) return false;
+      if (!nodes(mapPanel).length) throw new Error('O mapa foi fechado. Recarregue a sessão para continuar.');
+
+      const exit = document.querySelector('#hunt-saida:not(.hidden) #ir-centro');
+      let message;
+      if (exit?.disabled) {
+        clearSince = undefined;
+        const countdown = clean(document.querySelector('#ir-centro-conta')?.textContent).match(/^(\d+(?:[.,]\d+)?)\s*s$/i);
+        combatUntil = countdown ? now + Math.ceil(Number(countdown[1].replace(',', '.')) * 1000) + 50 : undefined;
+        message = countdown ? `Em combate · saída em ${countdown[1]} s.` : 'Aguardando o fim do combate.';
+      } else {
+        clearSince ??= now;
+        const outOfCombatAt = exit ? combatUntil ?? clearSince + 3000 : now;
+        const remaining = Math.max(outOfCombatAt, retryAt) - now;
+        if (remaining <= 0) return true;
+        const seconds = Math.ceil(remaining / 1000);
+        message = retryAt > outOfCombatAt
+          ? `Aguardando liberação do jogo · ${seconds} s.`
+          : `Aguardando ${seconds} s fora de combate.`;
+      }
+      if (status.message !== message) status = {...status, message};
+      await sleep(80, signal);
+    }
+  }
+
+  function departureNotice(toast, previousText) {
+    if (!toast || toast.firstChild === previousText || !visible(toast)) return null;
+    const message = clean(toast.textContent);
+    const match = key(message).match(/^(?:em combate|in combat|en combate|voce entrou numa area ha pouco|you just entered an area|acabas de entrar a un area)\s*[—-]\s*(?:espere|wait|espera)\s+(\d+(?:[.,]\d+)?)\s*s\b/);
+    return match ? {retryAt: Date.now() + Math.ceil(Number(match[1].replace(',', '.')) * 1000)} : null;
+  }
+
   async function travel(session, target, signal) {
     try {
       await mapList(signal);
+      let retryAt = 0;
       for (let attempt = 0; attempt < 3; attempt++) {
         const rows = await regionList(target.regionId, signal);
         const row = rows.find(entry => entry.dataset.slug === target.slug && entry.getAttribute('aria-disabled') === 'false');
@@ -226,20 +265,25 @@ function currentHunt() {
         const sameName = inTarget(target);
         if (row.classList.contains('on') && sameName) return;
 
-        await waitFor(() => !document.querySelector('#hunt-saida:not(.hidden) #ir-centro:disabled'), signal, 30000, 80);
-        signal.throwIfAborted();
+        if (!await waitForDeparture(session, retryAt, signal)) return;
         sameAccount(session.account);
-        if (Date.now() >= session.boundary) return;
         if (!row.isConnected) continue;
+        const toast = document.querySelector('#toast');
+        const previousNotice = toast?.firstChild;
         click(row);
         const mobile = nodes('#hunt-analyser .ha-cacar')[0];
         if (mobile) click(mobile);
-        const accepted = await waitFor(() => !nodes(mapPanel).length, signal).catch(() => {
+        const result = await waitFor(() => {
+          if (nodes('#confirmar:not(.hidden)').length) return {confirmation: true};
+          if (!nodes(mapPanel).length) return {accepted: true};
+          return departureNotice(toast, previousNotice);
+        }, signal).catch(() => {
           signal.throwIfAborted();
-          return false;
+          return null;
         });
-        if (!accepted) {
-          if (nodes('#confirmar:not(.hidden)').length) throw new Error('O jogo pediu confirmação para trocar de hunt.');
+        if (result?.confirmation) throw new Error('O jogo pediu confirmação para trocar de hunt.');
+        if (!result?.accepted) {
+          retryAt = result?.retryAt ?? 0;
           continue;
         }
         await waitFor(() => inTarget(target), signal, 12000);

@@ -2,7 +2,7 @@
 
 **Fila de hunts para o Top Catch semanal do PokeIdle.io**
 
-Extensão do Chrome · Manifest V3 · Versão 0.5.0
+Extensão do Chrome · Manifest V3 · Versão 0.5.1
 
 A extensão lê o **Mapa** e o **Top Catch** da Pokédex. Ela encontra as espécies que faltam na semana e percorre as hunts liberadas para a conta, do menor nível exigido ao maior, mesmo quando isso significa mudar de região.
 
@@ -14,7 +14,7 @@ A extensão lê o **Mapa** e o **Top Catch** da Pokédex. Ela encontra as espéc
 
 Use **Recarregar sessão** para recalcular a fila ao mudar de conta, subir de nível ou iniciar uma nova semana. Se houver progresso em andamento, a extensão interrompe as trocas de hunt e recalcula a fila. Se a semana virar durante o progresso, ela consulta o novo período automaticamente.
 
-A leitura usa o mapa em modo lista e limpa filtros que esconderiam hunts. Em Outland, considera a faixa ativa no mapa. Quando uma hunt está bloqueada por nível ou o jogo ainda não permite sair de um combate, a extensão respeita a restrição.
+A leitura usa o mapa em modo lista e limpa filtros que esconderiam hunts. Em Outland, considera a faixa ativa no mapa. Entre duas hunts, a extensão aguarda os três segundos exigidos após o combate e respeita o tempo indicado pelo jogo antes de tentar de novo. [Termos do PokeIdle.io](https://pokeidle.io/termos)
 
 ## Instalar no Chrome
 
@@ -31,7 +31,5 @@ Para atualizar uma cópia já instalada, pare o progresso, substitua os arquivos
 | --- | --- |
 | **Começar progresso** está desativado | Aguarde a leitura do jogo. O painel indica se há espécies pendentes em hunts liberadas. |
 | **Aguardando confirmação da captura** | Confira os arremessos e o estoque de Pokébolas no jogo. O painel aguarda o registro no Top Catch antes de seguir. |
-| A troca de hunt está bloqueada | Aguarde o fim do combate ou do intervalo exigido pelo jogo. Use **Recarregar sessão** se a extensão pedir. |
+| O painel mostra uma contagem para trocar de hunt | A extensão aguarda automaticamente. Se o combate voltar, os três segundos são contados de novo. |
 | A semana ou a conta mudou | Clique em **Recarregar sessão** na aba da conta correta. |
-
-A ordem, a consulta do Top Catch e a virada de semana foram verificadas em simulação. O fluxo em uma sessão VIP autenticada ainda precisa ser confirmado. [Termos do PokeIdle.io](https://pokeidle.io/termos)
