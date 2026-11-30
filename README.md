@@ -1,18 +1,20 @@
-# Pokedex-HUNT Semanal
+# PokeCatch [SEMANAL]
 
 **Fila de hunts para o Top Catch semanal do PokeIdle.io**
 
-Extensão do Chrome · Manifest V3 · Versão 0.5.4
+Extensão do Chrome · Manifest V3 · Versão 0.5.5
 
 A extensão lê o **Mapa** e o **Top Catch** da Pokédex. Ela encontra as espécies que faltam na semana e percorre as hunts liberadas para a conta, do menor nível exigido ao maior, mesmo quando isso significa mudar de região.
 
 ## Usar no jogo
 
-1. Abra o PokeIdle.io com sua conta e clique no ícone **Pokedex-HUNT Semanal**. O painel consulta o jogo automaticamente.
+1. Abra o PokeIdle.io com sua conta e clique no ícone **PokeCatch [SEMANAL]**. O painel consulta o jogo automaticamente.
 2. Clique em **Começar progresso**. A extensão entra na primeira hunt pendente e só avança quando o Top Catch confirma uma espécie que faltava naquela hunt. Em contas VIP, o **Lançar sem Parar** do jogo pode ficar ligado durante todo o processo.
-3. Acompanhe a hunt atual, o total da semana e a barra de espécies registradas na região da fila. **Parar progresso** interrompe as trocas de hunt. Os arremessos continuam conforme a opção ativa no jogo.
+3. Acompanhe a hunt atual, o nível do treinador, o tempo da sessão e as espécies registradas. **Parar progresso** interrompe as trocas de hunt e congela o cronômetro. Os arremessos continuam conforme a opção ativa no jogo.
 
 Use **Recarregar sessão** para recalcular a fila ao mudar de conta, subir de nível ou iniciar uma nova semana. Se houver progresso em andamento, a extensão interrompe as trocas de hunt e recalcula a fila. Se a semana virar durante o progresso, ela consulta o novo período automaticamente.
+
+Ao concluir todas as espécies disponíveis nas hunts liberadas, a fila para automaticamente. Na mesma semana, use **Recarregar sessão** para consultar de novo se o seu nível liberou mais hunts.
 
 Você pode fechar o painel da extensão ou usar outra aba enquanto a aba do PokeIdle.io continuar carregada. A fila também funciona em **Ultra Economia** e mantém o modo ativo.
 
@@ -23,7 +25,7 @@ A leitura usa o mapa em modo lista e limpa filtros que esconderiam hunts. Em Out
 1. No GitHub, abra **Code → Download ZIP** e extraia a pasta `EXT-PKM-HUNT-main`.
 2. Digite `chrome://extensions` na barra de endereços e ative **Modo do desenvolvedor**.
 3. Clique em **Carregar sem compactação** e selecione a pasta extraída que contém o `manifest.json` na raiz.
-4. No menu de extensões do Chrome, fixe **Pokedex-HUNT Semanal**, identificada pela Pokébola azul, à barra de ferramentas. Abra ou atualize a aba do jogo.
+4. No menu de extensões do Chrome, fixe **PokeCatch [SEMANAL]**, identificada pela Pokébola azul, à barra de ferramentas. Abra ou atualize a aba do jogo.
 
 Para atualizar uma cópia já instalada, pare o progresso, substitua os arquivos e clique em **Recarregar** no cartão da extensão em `chrome://extensions`. Depois atualize a aba do jogo. [Guia oficial do Chrome](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world)
 

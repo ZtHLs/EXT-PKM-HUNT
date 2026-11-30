@@ -2,6 +2,12 @@
 
 const el = id => document.getElementById(id);
 
+function sessionDuration(startedAt, endedAt) {
+  const seconds = Number.isFinite(startedAt) ? Math.max(0, Math.floor(((endedAt ?? Date.now()) - startedAt) / 1000)) : 0;
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(value => String(value).padStart(2, '0')).join(':');
+}
+
 async function initialize() {
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
   const url = tab?.url ? new URL(tab.url) : null;
@@ -13,6 +19,11 @@ async function initialize() {
   function render(response) {
     const message = response?.error ?? response?.message ?? 'Recarregue a aba para conectar a extensão.';
     if (el('status').textContent !== message) show(message);
+    el('status').dataset.state = response?.completed ? 'complete' : '';
+    el('session-details').hidden = !response;
+    const trainerLevel = response?.trainerLevel;
+    el('trainer-level').textContent = Number.isSafeInteger(trainerLevel) ? trainerLevel.toLocaleString('pt-BR') : '—';
+    el('session-time').textContent = sessionDuration(response?.sessionStartedAt, response?.sessionEndedAt);
     const stopping = Boolean(response?.stopping);
     const busy = response?.checking || response?.running;
     el('start').disabled = !response?.ready || busy;

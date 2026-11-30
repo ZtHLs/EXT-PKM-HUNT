@@ -20,6 +20,9 @@
   let refreshQueued = false;
   let lastInspection = 0;
   let weekDeadline = 0;
+  let sessionClock;
+  let trainerSample;
+  let trainerLogObserver;
   let status = {message: 'Verificando o jogo ao abrir o painel.', running: false};
 
   function ultraMode() {
@@ -107,11 +110,54 @@
     return value;
   }
 
-  function currentAccount() {
+  function liveAccount() {
     const account = clean(document.querySelector('#tr-nick')?.textContent);
-    if ((!account || account === '—') && ultraMode()) return '\0ultra';
-    if (!account || account === '—') throw new Error('Entre no jogo para consultar o Top Catch.');
+    return account && account !== '—' ? account : ultraMode() ? '\0ultra' : null;
+  }
+
+  function currentAccount() {
+    const account = liveAccount();
+    if (!account) throw new Error('Entre no jogo para consultar o Top Catch.');
     return account;
+  }
+
+  function rememberTrainerLevel(account, value) {
+    if (!account || !Number.isSafeInteger(value) || value < 1) return;
+    trainerSample = {account, value};
+    const log = document.getElementById('hud-log');
+    if (!log || trainerLogObserver) return;
+    trainerLogObserver = new MutationObserver(records => {
+      if (!ultraMode() || trainerSample?.account !== liveAccount()) return;
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          const match = key(node.textContent).match(/^voce subiu para o nivel (\d+)$/);
+          if (match) trainerSample.value = Number(match[1]);
+        }
+      }
+    });
+    trainerLogObserver.observe(log, {childList: true});
+  }
+
+  function levelForPanel() {
+    const account = liveAccount();
+    if (!account) return undefined;
+    if (!ultraMode()) rememberTrainerLevel(account, number(document.querySelector('#tr-level')?.textContent));
+    return trainerSample?.account === account ? trainerSample.value : undefined;
+  }
+
+  async function readUltraLevel(account, signal, force) {
+    if (!ultraMode() || (!force && trainerSample?.account === account)) return;
+    const portrait = document.getElementById('tr-retrato');
+    if (!portrait) return;
+    await waitForPanel(signal);
+    try {
+      click(portrait);
+      if (panelOpen('#pf-avatar')) {
+        rememberTrainerLevel(account, number(document.querySelector(`${modal} .pf-nivel b`)?.textContent));
+      }
+    } finally {
+      closePanel('#pf-avatar');
+    }
   }
 
   function sameAccount(account) {
@@ -397,9 +443,18 @@
   function updateStatus(session, queue, {running = false, message} = {}) {
     const {progress, map} = session;
     const {target} = queue;
+    const completed = !running && !target;
+    if (sessionClock) {
+      if (sessionClock.account !== session.account || (sessionClock.week && sessionClock.week !== progress.week)) {
+        sessionClock = undefined;
+      } else {
+        sessionClock.week = progress.week;
+      }
+    }
     status = {
       running,
       ready: !running && Boolean(target),
+      completed,
       week: progress.week,
       caught: progress.count,
       regions: map.regions,
@@ -410,7 +465,7 @@
       pending: queue.pending,
       message: message ?? (target
         ? `Próxima hunt: ${target.name} · Nv ${target.minLevel.toLocaleString('pt-BR')}.`
-        : 'Sem espécies pendentes nas hunts liberadas.')
+        : 'Hunts liberadas concluídas. Aguarde a próxima semana ou recarregue a sessão.')
     };
   }
 
@@ -428,11 +483,13 @@
     const boundary = nextRollover();
     const reusableMap = cached?.mapLevel === currentLevel && now - cached.mapAt < mapCacheMs;
     const map = reusableMap ? cached.map : await discoverMap(signal);
+    await readUltraLevel(account, signal, force);
     sameAccount(account);
     return {progress, map, boundary, account, currentLevel: trainerLevel(), checkedAt, mapLevel: currentLevel,
       hunt: reusableMap ? cached.hunt : map.activeHunt,
       huntSource: reusableMap ? cached.huntSource : undefined,
-      mapAt: reusableMap ? cached.mapAt : Date.now()};
+      mapAt: reusableMap ? cached.mapAt : Date.now(),
+      mapCount: reusableMap ? cached.mapCount : progress.count};
   }
 
   function readCatchPing() {
@@ -516,7 +573,8 @@
         sameAccount(session.account);
         lastSession = fresh;
         weekDeadline = fresh.boundary;
-        updateStatus(fresh, queueFor(fresh), {message: 'Nova semana detectada. Fila recalculada.'});
+        const queue = queueFor(fresh);
+        updateStatus(fresh, queue, {message: queue.target ? 'Nova semana detectada. Fila recalculada.' : undefined});
         return false;
       }
       if (next.count >= previous.count) {
@@ -541,11 +599,12 @@
         session.currentLevel = trainerLevel();
         let queue = queueFor(session);
         if (!queue.target && (session.currentLevel !== session.mapLevel ||
-            (ultraMode() && Date.now() - session.mapAt >= 10000))) {
+            (ultraMode() && (session.mapCount !== session.progress.count || Date.now() - session.mapAt >= 10000)))) {
           session.map = await discoverMap(signal);
           check();
           session.mapLevel = session.currentLevel;
           session.mapAt = Date.now();
+          session.mapCount = session.progress.count;
           queue = queueFor(session);
         }
         const target = queue.target;
@@ -612,6 +671,8 @@
   function startJob(action) {
     const previousStatus = status;
     const starting = action === 'start';
+    const clock = starting ? {account: liveAccount(), startedAt: Date.now()} : null;
+    if (clock) sessionClock = clock;
     job = new AbortController();
     const {signal} = job;
     status = {...status, ready: false, running: starting, checking: true,
@@ -626,7 +687,7 @@
         weekDeadline = session.boundary;
         const queue = queueFor(session);
         const newWeek = Boolean(previousStatus.week && previousStatus.week !== session.progress.week);
-        updateStatus(session, queue, {message: newWeek ? 'Nova semana detectada. Fila recalculada.' : undefined});
+        updateStatus(session, queue, {message: newWeek && queue.target ? 'Nova semana detectada. Fila recalculada.' : undefined});
         if (starting && queue.target) {
           status = {...status, running: true, ready: false};
           await run(session, signal);
@@ -637,6 +698,7 @@
       status = {...status, running: false, checking: false, stopping: false,
         ready: stopped && status.pending > 0, message: error.message};
     }).finally(() => {
+      if (clock) clock.endedAt = Date.now();
       lastInspection = Date.now();
       job = null;
       if (refreshQueued) {
@@ -648,9 +710,13 @@
 
   chrome.runtime.onMessage.addListener((request, sender, respond) => {
     if (sender.id !== chrome.runtime.id) return;
+    const respondStatus = () => {
+      const clock = sessionClock?.account === liveAccount() ? sessionClock : undefined;
+      respond({...status, trainerLevel: levelForPanel(), sessionStartedAt: clock?.startedAt, sessionEndedAt: clock?.endedAt});
+    };
     if (request.action === 'status') {
       if (!job && weekDeadline && Date.now() >= weekDeadline && Date.now() - lastInspection >= 30000) startJob('refresh');
-      respond(status);
+      respondStatus();
       return;
     }
     if (request.action === 'stop') {
@@ -658,7 +724,7 @@
         status = {...status, stopping: true, message: 'Parando o progresso semanal…'};
         job.abort(new Error('Progresso semanal parado por você.'));
       }
-      respond(status);
+      respondStatus();
       return;
     }
     if (!['start', 'inspect', 'refresh'].includes(request.action)) return;
@@ -667,7 +733,12 @@
       status = {...status, running: false, checking: true, message: 'Recalculando a sessão…'};
       job.abort(new Error(status.message));
     }
-    if (!job && (request.action !== 'inspect' || Date.now() - lastInspection >= 30000)) startJob(request.action);
-    respond(status);
+    const sameSession = lastSession?.account === liveAccount();
+    const waitingForWeek = sameSession && status.completed && Date.now() < weekDeadline;
+    if (!job && (request.action === 'refresh' || (!waitingForWeek &&
+        (request.action !== 'inspect' || !sameSession || Date.now() - lastInspection >= 30000)))) {
+      startJob(request.action);
+    }
+    respondStatus();
   });
 })();

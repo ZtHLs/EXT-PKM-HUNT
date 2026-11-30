@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pokedex-HUNT Semanal</title>
+  <title>PokeCatch [SEMANAL]</title>
   <link rel="stylesheet" href="ui.css">
   <script defer src="../src/popup.js"></script>
 </head>
@@ -11,10 +11,14 @@
   <main>
     <header class="identity">
       <img class="capture-mark" src="../icons/pokebola-48.png" alt="" width="32" height="32">
-      <h1>Pokedex-HUNT Semanal</h1>
+      <h1>PokeCatch [SEMANAL]</h1>
     </header>
     <p id="progress" class="muted" hidden></p>
     <progress id="region-progress" aria-label="Espécies confirmadas na região da fila" hidden></progress>
+    <dl id="session-details" hidden>
+      <div><dt>Nível do treinador</dt><dd id="trainer-level">—</dd></div>
+      <div><dt>Tempo de sessão</dt><dd id="session-time">00:00:00</dd></div>
+    </dl>
     <p id="status" class="status" role="status"></p>
     <div class="controls">
       <button id="start" class="primary" type="button" disabled>Começar progresso</button>
