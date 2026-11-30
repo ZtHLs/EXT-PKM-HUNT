@@ -1,7 +1,6 @@
 'use strict';
 
 const el = id => document.getElementById(id);
-el('settings').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
 async function initialize() {
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
@@ -11,12 +10,6 @@ async function initialize() {
   let reading = false;
   let commandPending = false;
   let commandVersion = 0;
-  async function catalogStatus() {
-    const {catalog, milestone, source} = await chrome.storage.local.get(['catalog', 'milestone', 'source']);
-    const inventory = source === 'manual' ? `Catálogo manual · ${catalog?.length ?? 0} hunts` : 'Mapa e Pokédex do jogo';
-    const goal = milestone ? `meta de ${milestone} espécies` : 'todas as hunts liberadas';
-    el('catalog').textContent = `${inventory} · ${goal}`;
-  }
   function render(response) {
     const message = response?.error ?? response?.message ?? 'Recarregue a aba para conectar a extensão.';
     if (el('status').textContent !== message) show(message);
@@ -24,13 +17,18 @@ async function initialize() {
     const busy = response?.checking || response?.running;
     el('start').disabled = !response?.ready || busy;
     el('stop').disabled = !response?.running || stopping;
-    el('refresh').disabled = !response || busy;
-    el('stop').textContent = stopping ? 'Parando…' : 'Parar progresso semanal';
+    el('refresh').disabled = !response || Boolean(response.checking) || stopping;
+    el('stop').textContent = stopping ? 'Parando…' : 'Parar progresso';
     const details = [];
     if (response?.week) details.push(`${response.week} · ${response.caught} no Top Catch`);
     if (response?.hunt) details.push(`Hunt atual: ${response.hunt}`);
-    if (response?.region && response.regionRemaining != null) {
-      details.push(`${response.region} · faltam ${response.regionRemaining} de ${response.regionTotal} espécies liberadas`);
+    const bar = el('region-progress');
+    bar.hidden = !response?.region || !response.regionTotal;
+    if (!bar.hidden) {
+      const remaining = response.regionRemaining;
+      details.push(`${response.region} · ${remaining} de ${response.regionTotal} espécies ainda pendentes`);
+      bar.max = response.regionTotal;
+      bar.value = response.regionTotal - remaining;
     }
     if (response?.regions != null) details.push(`${response.regions} regiões liberadas · ${response.pending} espécies pendentes`);
     const progress = details.join('\n');
@@ -61,13 +59,12 @@ async function initialize() {
     }
   }
 
-  await catalogStatus();
   if (game) {
     for (const action of ['start', 'stop', 'refresh']) el(action).addEventListener('click', () => send(action));
     await send('inspect');
     setInterval(() => send('status'), 1000);
   } else {
-    show('Abra uma aba do jogo para iniciar ou use Opções para configurar a extensão.');
+    show('Abra a aba do PokeIdle.io para consultar o progresso semanal.');
   }
 }
 

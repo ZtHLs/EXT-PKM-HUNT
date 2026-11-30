@@ -2,19 +2,12 @@
 
 (() => {
   if (!/^\/app\/?$/.test(location.pathname)) return;
-  const {clean, key, level, number, plan, planMap, snapshot} = WeeklyCatch;
-  const period = 1500;
-  const nativeProfile = {
-    account: '#tr-nick',
-    trainerLevel: '#tr-level',
-    openWeekly: 'button[data-modal="pokedex"]\n#dex-abas [data-painel="topcatch"]',
-    weeklyPanel: '#tc',
-    closeWeekly: '#modal-fechar',
-    activeSpecies: '#hud-hunt[data-poke-id]',
-    autoCatch: '#auto-ball-captura',
-    continuous: '#auto-ball-sem-parar'
-  };
+  const {clean, key, number, planMap} = WeeklyCatch;
+  const openPokedex = 'button[data-modal="pokedex"]';
+  const pokedexPanel = '#dex-painel';
+  const weeklyPanel = '#tc';
   let job = null;
+  let refreshQueued = false;
   let lastInspection = 0;
   let weekDeadline = 0;
   let status = {message: 'Verificando o jogo ao abrir o painel.', running: false};
@@ -24,12 +17,6 @@
   }
 
   function nodes(spec, root = document) {
-    if (!spec?.trim()) return [];
-    if (spec.startsWith('texto:')) {
-      const text = key(spec.slice(6));
-      return [...root.querySelectorAll('button, a, label, [role="button"], [role="tab"]')]
-        .filter(element => visible(element) && key(element.innerText) === text);
-    }
     return [...root.querySelectorAll(spec)].filter(visible);
   }
 
@@ -61,7 +48,7 @@
     });
   }
 
-  async function waitFor(read, signal, timeout = 6000) {
+  async function waitFor(read, signal, timeout = 6000, interval = 250) {
     const deadline = Date.now() + timeout;
     let lastError;
     do {
@@ -72,38 +59,39 @@
       } catch (error) {
         lastError = error;
       }
-      await sleep(250, signal);
+      await sleep(interval, signal);
     } while (Date.now() < deadline);
     throw lastError ?? new Error('O jogo não confirmou a ação no prazo esperado.');
   }
 
-  async function steps(spec, target, signal) {
-    for (const step of String(spec ?? '').split('\n').map(value => value.trim()).filter(Boolean)) {
-      const selector = step.replaceAll('{região}', () => CSS.escape(target?.region ?? ''))
-        .replaceAll('{espécie}', () => CSS.escape(target?.name ?? ''));
-      const query = step.startsWith('texto:')
-        ? step.replaceAll('{região}', () => target?.region ?? '')
-          .replaceAll('{espécie}', () => target?.name ?? '')
-        : selector;
-      const element = await waitFor(() => one(query, query), signal);
-      signal?.throwIfAborted();
-      click(element);
-    }
+  async function clickWhenReady(selector, label, signal) {
+    const element = await waitFor(() => one(selector, label), signal);
+    signal.throwIfAborted();
+    click(element);
   }
 
-  function trainerLevel(profile) {
-    const value = level(one(profile.trainerLevel, 'nível do treinador').innerText);
+  function trainerLevel() {
+    const value = number(one('#tr-level', 'nível do treinador').innerText);
     if (!Number.isSafeInteger(value) || value < 1) throw new Error('Nível do treinador não identificado.');
     return value;
   }
 
-  function sameAccount(profile, account) {
-    const current = clean(one(profile.account, 'nome da conta').innerText);
-    if (!current || current !== account) throw new Error('A conta ativa mudou.');
+  function currentAccount() {
+    const account = clean(one('#tr-nick', 'nome da conta').innerText);
+    if (!account || account === '—') throw new Error('Entre no jogo para consultar o Top Catch.');
+    return account;
+  }
+
+  function sameAccount(account) {
+    if (currentAccount() !== account) throw new Error('A conta ativa mudou.');
   }
 
   function closePanel(selector) {
     if (nodes(selector).length === 1) click(one('#modal-fechar', 'fechar painel'));
+  }
+
+  function canOpenPanel(...panels) {
+    return !nodes('#modal:not(.hidden)').length || panels.some(panel => nodes(panel).length === 1);
   }
 
   function nativeSnapshot(panel) {
@@ -125,17 +113,16 @@
     return {week, count, caught: new Set(names)};
   }
 
-  async function weekly(profile, signal, previousWeek) {
+  async function weekly(signal, previousWeek) {
     let fingerprint;
     try {
-      if (!nodes(profile.weeklyPanel).length) await steps(profile.openWeekly, null, signal);
+      if (!nodes(weeklyPanel).length) {
+        if (!nodes(pokedexPanel).length) await clickWhenReady(openPokedex, 'abrir Pokédex', signal);
+        await clickWhenReady('#dex-abas [data-painel="topcatch"]', 'abrir Top Catch', signal);
+      }
       return await waitFor(() => {
-        const panel = one(profile.weeklyPanel, 'painel semanal');
-        const next = profile === nativeProfile
-          ? nativeSnapshot(panel)
-          : snapshot(one(profile.week, 'identificador da semana', panel).innerText,
-            one(profile.count, 'contador semanal', panel).innerText,
-            nodes(profile.entries, panel).map(element => element.innerText));
+        const panel = one(weeklyPanel, 'painel semanal');
+        const next = nativeSnapshot(panel);
         if (!next || next.week === previousWeek) {
           fingerprint = undefined;
           return null;
@@ -148,8 +135,7 @@
         return next;
       }, signal, previousWeek ? 25000 : 12000);
     } finally {
-      if (profile === nativeProfile) closePanel('#dex-painel');
-      else if (nodes(profile.weeklyPanel).length === 1) await steps(profile.closeWeekly);
+      closePanel(pokedexPanel);
     }
   }
 
@@ -159,7 +145,7 @@
   const availableRegions = `${regionTabs}:not(.mapa-area-travada):not(:disabled):not([aria-disabled="true"])`;
 
   async function mapList(signal) {
-    if (!nodes(mapPanel).length) await steps('button[data-modal="mapa"]', null, signal);
+    if (!nodes(mapPanel).length) await clickWhenReady('button[data-modal="mapa"]', 'abrir mapa', signal);
     const list = await waitFor(() => one('#mapa-modo [data-modo="lista"]', 'modo lista do mapa'), signal);
     if (list.getAttribute('aria-checked') !== 'true') click(list);
     for (const id of ['#f-mapa', '#f-nivel-min', '#f-nivel-max']) {
@@ -219,87 +205,55 @@
     }
   }
 
-  function nativeToggle(profile, spec, label) {
-    const element = profile === nativeProfile ? document.querySelector(spec) : one(spec, label);
-    const input = element instanceof HTMLLabelElement ? element.control : element;
-    if (!(input instanceof HTMLInputElement) || input.type !== 'checkbox') {
-      throw new Error(`Selecione o checkbox ou o rótulo do controle ${label}.`);
-    }
-    return input;
+function currentHunt() {
+    const hunt = nodes('#hud-hunt[data-poke-id]')[0];
+    return clean(hunt?.innerText.split(' · ')[0]);
   }
 
-  function control(profile) {
-    return nativeToggle(profile, profile.autoCatch, 'Lançar até Capturar');
+  function inTarget(target) {
+    return key(currentHunt()) === key(target.name);
   }
 
-  function catchMode(profile, enabled) {
-    const input = control(profile);
-    if (input.checked === enabled) return;
-    if (input.disabled) throw new Error('Lançar até Capturar está indisponível; confira o VIP e o estoque.');
-    click(input);
-    if (input.checked !== enabled) throw new Error('O jogo não aplicou a mudança no Auto-Catch.');
-  }
-
-  function assertNoContinuousMode(profile) {
-    if (nativeToggle(profile, profile.continuous, 'Lançar sem Parar').checked) {
-      throw new Error('Desative Lançar sem Parar antes de iniciar.');
-    }
-  }
-
-  function assertCaptureSupplies(profile) {
-    if (profile !== nativeProfile) return;
-    if (!document.querySelector('.tr-ativo.vip')) throw new Error('A captura automática requer VIP ativo.');
-    if (!document.querySelector('#auto-ball-opts .auto-chip.on:not(.vazio)')) {
-      throw new Error('Selecione uma Pokébola em estoque nas automações do jogo.');
-    }
-  }
-
-  function inTarget(profile, target) {
-    const found = nodes(profile.activeSpecies);
-    if (found.length !== 1) return false;
-    const name = profile === nativeProfile ? found[0].innerText.split(' · ')[0] : found[0].innerText;
-    return key(name) === key(target.name);
-  }
-
-  async function travel(profile, target, signal) {
-    if (profile === nativeProfile) {
-      try {
-        await mapList(signal);
+  async function travel(session, target, signal) {
+    try {
+      await mapList(signal);
+      for (let attempt = 0; attempt < 3; attempt++) {
         const rows = await regionList(target.regionId, signal);
         const row = rows.find(entry => entry.dataset.slug === target.slug && entry.getAttribute('aria-disabled') === 'false');
-        if (!row) throw new Error('A hunt saiu da lista de opções liberadas. Recarregue a sessão.');
-        signal.throwIfAborted();
-        const sameName = inTarget(profile, target);
-        if (!row.classList.contains('on') || !sameName) {
-          click(row);
-          const mobile = nodes('#hunt-analyser .ha-cacar')[0];
-          if (mobile) click(mobile);
-          await waitFor(() => inTarget(profile, target) && !nodes(mapPanel).length, signal, 12000);
-          if (sameName) {
-            await mapList(signal);
-            await regionList(target.regionId, signal);
-            await waitFor(() => document.querySelector(`${listRows}.on[data-slug="${CSS.escape(target.slug)}"]`), signal);
-          }
+        if (!row || target.minLevel > trainerLevel()) {
+          throw new Error('A hunt saiu da lista de opções liberadas. Recarregue a sessão.');
         }
-      } finally {
-        closePanel(mapPanel);
+        const sameName = inTarget(target);
+        if (row.classList.contains('on') && sameName) return;
+
+        await waitFor(() => !document.querySelector('#hunt-saida:not(.hidden) #ir-centro:disabled'), signal, 30000, 80);
+        signal.throwIfAborted();
+        sameAccount(session.account);
+        if (Date.now() >= session.boundary) return;
+        if (!row.isConnected) continue;
+        click(row);
+        const mobile = nodes('#hunt-analyser .ha-cacar')[0];
+        if (mobile) click(mobile);
+        const accepted = await waitFor(() => !nodes(mapPanel).length, signal).catch(() => {
+          signal.throwIfAborted();
+          return false;
+        });
+        if (!accepted) {
+          if (nodes('#confirmar:not(.hidden)').length) throw new Error('O jogo pediu confirmação para trocar de hunt.');
+          continue;
+        }
+        await waitFor(() => inTarget(target), signal, 12000);
+        if (sameName) {
+          await mapList(signal);
+          await regionList(target.regionId, signal);
+          await waitFor(() => document.querySelector(`${listRows}.on[data-slug="${CSS.escape(target.slug)}"]`), signal);
+        }
+        return;
       }
-      return;
+      throw new Error('O jogo ainda não liberou a troca de hunt. Recarregue a sessão para tentar novamente.');
+    } finally {
+      closePanel(mapPanel);
     }
-    if (inTarget(profile, target)) return;
-    await steps(profile.openMap, target, signal);
-    const huntSelector = profile.huntSpecies
-      .replaceAll('{região}', () => CSS.escape(target.region))
-      .replaceAll('{espécie}', () => CSS.escape(target.name));
-    const row = await waitFor(() => {
-      const matches = nodes(huntSelector).filter(element => key(element.innerText) === key(target.name));
-      if (matches.length > 1) throw new Error(`Mais de uma hunt encontrada para ${target.name}; filtre pela região.`);
-      return matches[0];
-    }, signal);
-    signal.throwIfAborted();
-    click(row);
-    await steps(profile.confirmTravel, target, signal);
-    await waitFor(() => inTarget(profile, target), signal, 12000);
   }
 
   function nextRollover(now = new Date()) {
@@ -307,137 +261,107 @@
     return sunday > now.getTime() ? sunday : sunday + 7 * 86_400_000;
   }
 
-  function currentHunt(profile) {
-    const hunt = nodes(profile.activeSpecies)[0];
-    if (!hunt) return '';
-    return clean(profile === nativeProfile ? hunt.innerText.split(' · ')[0] : hunt.innerText);
-  }
-
   function queueFor(session) {
-    const {profile, map, catalog, currentLevel, progress} = session;
-    if (profile === nativeProfile) return planMap(map.hunts, progress.caught);
-    const pending = plan(catalog, currentLevel, progress.caught);
-    return {target: pending[0], pending: pending.length};
+    return planMap(session.map.hunts, session.currentLevel, session.progress.caught);
   }
 
-  function updateStatus(session, queue, {running = false, message, hunt} = {}) {
-    const {profile, progress, milestone, map} = session;
-    const metGoal = milestone !== null && progress.count >= milestone;
-    const target = queue.target;
-    const needed = target && !metGoal;
+  function updateStatus(session, queue, {running = false, message} = {}) {
+    const {progress, map} = session;
+    const {target} = queue;
     status = {
       running,
-      ready: !running && Boolean(needed),
+      ready: !running && Boolean(target),
       week: progress.week,
       caught: progress.count,
-      regions: map?.regions,
-      hunt: hunt ?? currentHunt(profile),
+      regions: map.regions,
+      hunt: currentHunt(),
       region: target?.region,
       regionRemaining: queue.regionRemaining,
       regionTotal: queue.regionTotal,
       pending: queue.pending,
-      message: message ?? (metGoal
-        ? `Milestone confirmado no jogo: ${progress.count}/${milestone} espécies.`
-        : needed ? `Próxima hunt: ${target.name}.` : 'Sem espécies pendentes nas hunts liberadas.')
+      message: message ?? (target
+        ? `Próxima hunt: ${target.name} · Nv ${target.minLevel.toLocaleString('pt-BR')}.`
+        : 'Sem espécies pendentes nas hunts liberadas.')
     };
   }
 
-  async function inspect(profile, catalog, milestone, signal) {
-    const account = clean(one(profile.account, 'nome da conta').innerText);
-    if (!account || account === '—') throw new Error('Entre no jogo antes de iniciar.');
-    const progress = await weekly(profile, signal);
-    const boundary = profile === nativeProfile ? nextRollover() : 0;
-    const map = profile === nativeProfile ? await discoverMap(signal) : null;
-    sameAccount(profile, account);
-    return {profile, catalog, milestone, progress, map, boundary, account, currentLevel: trainerLevel(profile)};
+  async function inspect(signal, progress) {
+    const account = currentAccount();
+    progress ??= await weekly(signal);
+    const checkedAt = Date.now();
+    const boundary = nextRollover();
+    const map = await discoverMap(signal);
+    sameAccount(account);
+    return {progress, map, boundary, account, currentLevel: trainerLevel(), checkedAt};
   }
 
   async function run(session, signal) {
-    const {profile, catalog, milestone, account} = session;
     const check = () => {
       signal.throwIfAborted();
-      sameAccount(profile, account);
-      assertNoContinuousMode(profile);
+      sameAccount(session.account);
     };
-    check();
-    if (control(profile).checked) throw new Error('Desative Lançar até Capturar antes de entregar o controle à extensão.');
-    let owned = false;
-    const reachedGoal = count => milestone !== null && count >= milestone;
-    try {
-      const refresh = async () => {
-        check();
-        const previous = session.progress;
-        const next = await weekly(profile, signal, profile === nativeProfile && Date.now() >= session.boundary ? previous.week : undefined);
-        check();
-        if (next.week !== previous.week) {
-          const fresh = await inspect(profile, catalog, milestone, signal);
-          weekDeadline = fresh.boundary;
-          updateStatus(fresh, queueFor(fresh), {message: 'Nova semana detectada. Fila recalculada.'});
-          return false;
-        }
-        if ([...previous.caught].some(name => !next.caught.has(name))) {
-          throw new Error('O ranking devolveu um progresso anterior. Automação pausada.');
-        }
-        session.progress = next;
-        return true;
-      };
-      while (!reachedGoal(session.progress.count)) {
-        check();
-        const currentLevel = trainerLevel(profile);
-        if (profile === nativeProfile && currentLevel !== session.currentLevel) session.map = await discoverMap(signal);
-        session.currentLevel = currentLevel;
-        const queue = queueFor(session);
-        const target = queue.target;
-        if (!target) {
-          updateStatus(session, queue);
-          return;
-        }
-        assertCaptureSupplies(profile);
-        if (session.boundary && Date.now() >= session.boundary) {
-          await refresh();
-          return;
-        }
-        updateStatus(session, queue, {running: true, message: `Abrindo a hunt ${target.name}…`});
-        await travel(profile, target, signal);
-        check();
-        if (session.boundary && Date.now() >= session.boundary) {
-          await refresh();
-          return;
-        }
-        updateStatus(session, queue, {running: true, message: 'Aguardando a captura do VIP.', hunt: target.name});
-        owned = true;
-        catchMode(profile, true);
-        do {
-          await sleep(period, signal);
-          check();
-          if (!inTarget(profile, target)) throw new Error('A hunt ativa mudou. Automação pausada.');
-          if (session.boundary && Date.now() >= session.boundary) {
-            catchMode(profile, false);
-            break;
-          }
-          if (control(profile).checked) assertCaptureSupplies(profile);
-        } while (control(profile).checked);
 
-        owned = false;
-        const confirmed = () => (target.missing ?? [key(target.name)]).some(name => session.progress.caught.has(name));
-        if (!await refresh()) return;
-        if (!confirmed() && !reachedGoal(session.progress.count)) {
-          await sleep(3500, signal);
-          if (!await refresh()) return;
-          if (!confirmed() && !reachedGoal(session.progress.count)) {
-            throw new Error('O Auto-Catch parou sem confirmação da espécie no ranking semanal.');
-          }
-        }
+    async function refresh(rollover) {
+      const previous = session.progress;
+      const next = await weekly(signal, rollover ? previous.week : undefined);
+      check();
+      if (next.week !== previous.week) {
+        const fresh = await inspect(signal, next);
+        sameAccount(session.account);
+        weekDeadline = fresh.boundary;
+        updateStatus(fresh, queueFor(fresh), {message: 'Nova semana detectada. Fila recalculada.'});
+        return false;
       }
-      updateStatus(session, queueFor(session));
-    } finally {
-      if (owned) {
-        try {
-          sameAccount(profile, account);
-          catchMode(profile, false);
-        } catch (error) {
-          throw new Error(`Confira se Lançar até Capturar está desligado no jogo. ${error.message}`);
-        }
+      if (next.count < previous.count || [...previous.caught].some(name => !next.caught.has(name))) {
+        throw new Error('O jogo mostrou um progresso semanal anterior. Recarregue a sessão.');
+      }
+      session.progress = next;
+      session.checkedAt = Date.now();
+      return true;
+    }
+
+    let activeSlug;
+    while (true) {
+      check();
+      await waitFor(() => canOpenPanel(mapPanel, pokedexPanel), signal, 30000);
+      if (Date.now() >= session.boundary) {
+        await refresh(true);
+        return;
+      }
+      const currentLevel = trainerLevel();
+      if (currentLevel !== session.currentLevel) session.map = await discoverMap(signal);
+      session.currentLevel = currentLevel;
+      const queue = queueFor(session);
+      const target = queue.target;
+      if (!target) {
+        updateStatus(session, queue);
+        return;
+      }
+      if (activeSlug !== target.slug || !inTarget(target)) {
+        updateStatus(session, queue, {running: true, message: `Indo para ${target.name} · Nv ${target.minLevel.toLocaleString('pt-BR')}…`});
+        await travel(session, target, signal);
+        check();
+        activeSlug = target.slug;
+      }
+      while (true) {
+        const message = document.querySelector('#auto-ball-sem-parar:checked')
+          ? 'Aguardando confirmação da captura no Top Catch.'
+          : 'Aguardando captura no jogo.';
+        if (status.message !== message) updateStatus(session, queueFor(session), {running: true, message});
+        await sleep(1500, signal);
+        check();
+
+        const now = Date.now();
+        const rollover = now >= session.boundary;
+        if (!rollover && !inTarget(target)) throw new Error('A hunt ativa mudou. Recarregue a sessão.');
+        if (!canOpenPanel(pokedexPanel)) continue;
+
+        const elapsed = now - session.checkedAt;
+        const badge = document.querySelector(`${openPokedex} .tc-selo`);
+        if (!rollover && elapsed < 60000 && (elapsed < 10000 || !badge)) continue;
+        if (!await refresh(rollover)) return;
+        if (target.missing.some(name => session.progress.caught.has(name))) break;
+        updateStatus(session, queueFor(session), {running: true, message});
       }
     }
   }
@@ -448,40 +372,18 @@
     job = new AbortController();
     const {signal} = job;
     status = {...status, ready: false, running: starting, checking: true,
-      message: action === 'refresh' ? 'Recalculando a sessão com os dados do jogo…' : 'Conferindo mapa e Top Catch…'};
+      message: action === 'refresh' ? 'Recalculando a sessão…' : 'Conferindo mapa e Top Catch…'};
     (async () => {
-      const {profile: savedProfile, catalog, milestone = null, source} =
-        await chrome.storage.local.get(['profile', 'catalog', 'milestone', 'source']);
-      const profile = source === 'manual' ? savedProfile : nativeProfile;
-      if (!profile?.weeklyPanel) throw new Error('Configure a integração manual em Opções.');
-      if (profile !== nativeProfile && !catalog?.length) throw new Error('Importe um catálogo em Opções.');
-      if (milestone !== null && (!Number.isSafeInteger(milestone) || milestone < 1)) throw new Error('Configure o milestone.');
       if (!navigator.locks) throw new Error('O navegador não disponibilizou o bloqueio de abas.');
       await navigator.locks.request('weekly-catch-session', {ifAvailable: true, signal}, async lock => {
         if (!lock) throw new Error('Já existe uma sessão de captura semanal em outra aba do jogo.');
-        if (profile === nativeProfile && nodes('#modal:not(.hidden)').length &&
-            !nodes(mapPanel).length && !nodes('#dex-painel').length) {
-          throw new Error('Feche o painel aberto no jogo para consultar o mapa e a Pokédex.');
-        }
-        const session = await inspect(profile, catalog, milestone, signal);
+        if (!canOpenPanel(mapPanel, pokedexPanel)) throw new Error('Feche o painel aberto no jogo para consultar o mapa e a Pokédex.');
+        const session = await inspect(signal);
         weekDeadline = session.boundary;
         const queue = queueFor(session);
         const newWeek = Boolean(previousStatus.week && previousStatus.week !== session.progress.week);
         updateStatus(session, queue, {message: newWeek ? 'Nova semana detectada. Fila recalculada.' : undefined});
-        if (!status.ready) return;
-        let blocked;
-        try {
-          assertNoContinuousMode(profile);
-          assertCaptureSupplies(profile);
-          const autoCatch = control(profile);
-          if (autoCatch.checked) blocked = 'Desative Lançar até Capturar antes de iniciar.';
-          else if (autoCatch.disabled) blocked = 'Lançar até Capturar está indisponível. Confira o VIP e as Pokébolas.';
-        } catch (error) {
-          blocked = error.message;
-        }
-        if (blocked) {
-          status = {...status, ready: false, message: blocked};
-        } else if (starting && !newWeek) {
+        if (starting && queue.target) {
           status = {...status, running: true, ready: false};
           await run(session, signal);
         }
@@ -493,6 +395,10 @@
     }).finally(() => {
       lastInspection = Date.now();
       job = null;
+      if (refreshQueued) {
+        refreshQueued = false;
+        startJob('refresh');
+      }
     });
   }
 
@@ -512,6 +418,11 @@
       return;
     }
     if (!['start', 'inspect', 'refresh'].includes(request.action)) return;
+    if (request.action === 'refresh' && job && status.running && !job.signal.aborted) {
+      refreshQueued = true;
+      status = {...status, running: false, checking: true, message: 'Recalculando a sessão…'};
+      job.abort(new Error(status.message));
+    }
     if (!job && (request.action !== 'inspect' || Date.now() - lastInspection >= 30000)) startJob(request.action);
     respond(status);
   });

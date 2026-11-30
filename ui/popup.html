@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Captura semanal</title>
+  <title>Pokedex-HUNT Semanal</title>
   <link rel="stylesheet" href="ui.css">
   <script defer src="../src/popup.js"></script>
 </head>
@@ -11,16 +11,15 @@
   <main>
     <header class="identity">
       <span class="capture-mark" aria-hidden="true"></span>
-      <h1>Captura semanal</h1>
+      <h1>Pokedex-HUNT Semanal</h1>
     </header>
-    <p id="catalog" class="muted"></p>
     <p id="progress" class="muted" hidden></p>
+    <progress id="region-progress" aria-label="Espécies confirmadas na região da fila" hidden></progress>
     <p id="status" class="status" role="status"></p>
     <div class="controls">
-      <button id="start" class="primary" type="button" disabled>Iniciar progresso semanal</button>
-      <button id="stop" type="button" disabled>Parar progresso semanal</button>
+      <button id="start" class="primary" type="button" disabled>Começar progresso</button>
+      <button id="stop" type="button" disabled>Parar progresso</button>
       <button id="refresh" type="button" disabled>Recarregar sessão</button>
-      <button id="settings" type="button">Opções</button>
     </div>
   </main>
 </body>

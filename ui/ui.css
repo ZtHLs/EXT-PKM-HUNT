@@ -29,6 +29,7 @@ h2 { margin: 20px 0 10px; font-size: 1.1rem; }
 p { margin: 8px 0 14px; }
 .muted, small { color: #b2bece; }
 #progress { white-space: pre-line; }
+#region-progress { width: 100%; height: 10px; accent-color: #ffc776; }
 .status {
   background: #252633;
   border: 1px solid #464759;
@@ -37,32 +38,19 @@ p { margin: 8px 0 14px; }
   min-height: 45px;
   overflow-wrap: anywhere;
 }
-.controls { display: flex; flex-wrap: wrap; gap: 8px; }
-button, input, textarea { font: inherit; border-radius: 6px; }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.controls .primary { grid-column: 1 / -1; }
 button {
+  font: inherit;
+  border-radius: 6px;
   border: 1px solid #5e6175;
   background: #303242;
   color: inherit;
-  padding: 7px 12px;
+  min-height: 44px;
+  padding: 7px 10px;
   cursor: pointer;
 }
 button.primary { background: #ffc776; color: #302114; border-color: #ffc776; font-weight: 650; }
 button:disabled { opacity: .5; cursor: default; }
-fieldset { border: 1px solid #464759; border-radius: 8px; margin: 18px 0; padding: 12px; }
-legend { font-weight: 650; padding: 0 6px; }
-label { display: block; margin: 8px 0 12px; }
-input, textarea {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  background: #1d1e28;
-  color: inherit;
-  border: 1px solid #5e6175;
-  padding: 7px;
-  margin-top: 4px;
-}
-textarea { resize: vertical; }
-input[type="checkbox"] { display: inline; width: auto; margin: 0 6px 0 0; }
-a { color: #ffc776; }
 
 :focus-visible { outline: 2px solid #ff9b95; outline-offset: 3px; }
