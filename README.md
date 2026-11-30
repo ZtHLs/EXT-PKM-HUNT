@@ -2,7 +2,7 @@
 
 **Fila de hunts para o Top Catch semanal do PokeIdle.io**
 
-Extensão do Chrome · Manifest V3 · Versão 0.5.8
+Extensão do Chrome · Manifest V3 · Versão 0.5.9
 
 A extensão lê o **Mapa** e o **Top Catch** da Pokédex. Ela encontra as espécies que faltam na semana e percorre as hunts liberadas para a conta, do menor nível exigido ao maior, mesmo quando isso significa mudar de região.
 
@@ -37,4 +37,5 @@ Para atualizar uma cópia já instalada, pare o progresso, substitua os arquivos
 | **Aguardando uma nova espécie no Top Catch** | A fila avança quando o jogo confirma uma espécie pendente da hunt. Capturas repetidas podem aparecer no jogo sem alterar o progresso semanal. |
 | **Aguardando o painel do jogo ficar livre** | A extensão retoma a consulta quando o painel que você está usando fecha. |
 | O painel mostra uma contagem para trocar de hunt | A extensão aguarda automaticamente. Se o combate voltar, os três segundos são contados de novo. |
+| **Nova tentativa** | Se a troca estiver temporariamente bloqueada ou demorar a confirmar, a extensão tenta novamente com pausas progressivas e respeita o prazo informado pelo jogo. A fila e o cronômetro continuam ativos durante a espera. |
 | A semana ou a conta mudou | Clique em **Recarregar sessão** na aba da conta correta. |

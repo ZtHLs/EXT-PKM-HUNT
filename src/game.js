@@ -350,11 +350,13 @@
         if (remaining <= 0) return true;
         const seconds = Math.ceil(remaining / 1000);
         message = retryAt > outOfCombatAt
-          ? `Aguardando liberação do jogo · ${seconds} s.`
+          ? `Aguardando liberação do jogo · nova tentativa em ${seconds} s.`
           : `Aguardando ${seconds} s fora de combate.`;
       }
       if (status.message !== message) status = {...status, message};
-      await sleep(80, signal);
+      const waitingOnRetry = retryAt - now > 3000;
+      if (waitingOnRetry) clearSince = undefined;
+      await sleep(waitingOnRetry ? 500 : 80, signal);
     }
   }
 
@@ -365,73 +367,77 @@
     return match ? {retryAt: Date.now() + Math.ceil(Number(match[1].replace(',', '.')) * 1000)} : null;
   }
 
-  async function travel(session, target, signal) {
+  async function tryTravel(session, target, signal) {
     try {
-      let retryAt = 0;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (!await waitForDeparture(session, retryAt, signal)) return false;
-        await mapList(signal);
-        const rows = await regionList(target.regionId, signal, target.region);
-        const row = rows.find(entry => entry.dataset.slug === target.slug && entry.getAttribute('aria-disabled') === 'false');
-        if (!row || target.minLevel > trainerLevel()) {
-          throw new Error('A hunt saiu da lista de opções liberadas. Recarregue a sessão.');
-        }
-        const verifyByMap = ultraMode() || inTarget(target);
-        if (row.classList.contains('on')) return ultraMode() || !inTarget(target) ? 'map' : 'hud';
-
-        sameAccount(session.account);
-        if (Date.now() >= session.boundary) return false;
-        if (!row.isConnected) continue;
-        if (exitControl()?.disabled) {
-          closePanel(mapPanel);
-          continue;
-        }
-        const toast = document.querySelector('#toast');
-        const previousNotice = toast?.firstChild;
-        click(row);
-        const mobile = nodes('#hunt-analyser .ha-cacar')[0];
-        if (mobile) click(mobile);
-        const result = await waitFor(() => {
-          if (document.querySelector('#confirmar:not(.hidden)')) return {confirmation: true};
-          if (!verifyByMap && !ultraMode() && inTarget(target)) return {source: 'hud'};
-          if (panelOpen(mapPanel) && document.querySelector(`${listRows}.on[data-slug="${CSS.escape(target.slug)}"]`)) return {source: 'map'};
-          if (!panelOpen(mapPanel)) return {accepted: true};
-          return departureNotice(toast, previousNotice);
-        }, signal, `O jogo ainda não confirmou o pedido de entrada em ${target.name}.`, 10000,
-        ['modal-corpo', 'hud-hunt', 'eco-onde', 'toast']).catch(error => {
-          if (!(error instanceof GameTimeout)) throw error;
-          return null;
-        });
-        if (result?.confirmation) throw new Error('O jogo pediu confirmação para trocar de hunt.');
-        if (result?.source) return result.source;
-        if (result?.retryAt) {
-          retryAt = result.retryAt;
-          closePanel(mapPanel);
-          continue;
-        }
-        if (result?.accepted && !verifyByMap && !ultraMode()) {
-          try {
-            await waitFor(() => inTarget(target) || ultraMode(), signal, 'O indicador da hunt ainda não atualizou.', 1800, ['hud-hunt', 'eco-onde']);
-            if (!ultraMode()) return 'hud';
-          } catch (error) {
-            if (!(error instanceof GameTimeout)) throw error;
-          }
-        }
-        status = {...status, message: `Conferindo no mapa a chegada em ${target.name}…`};
-        closePanel(mapPanel);
-        for (let check = 0; check < 3; check++) {
-          if (check) await sleep(1000, signal);
-          await mapList(signal);
-          const activeRows = await regionList(target.regionId, signal, target.region);
-          if (activeRows.some(entry => entry.dataset.slug === target.slug && entry.classList.contains('on'))) return 'map';
-          closePanel(mapPanel);
-        }
-        throw new Error(`O mapa não confirmou a entrada em ${target.name} (${target.region}). Recarregue a sessão para tentar novamente.`);
+      await mapList(signal);
+      const rows = await regionList(target.regionId, signal, target.region);
+      const row = rows.find(entry => entry.dataset.slug === target.slug && entry.getAttribute('aria-disabled') === 'false');
+      if (!row || target.minLevel > trainerLevel()) {
+        throw new Error('A hunt saiu da lista de opções liberadas. Recarregue a sessão.');
       }
-      throw new Error('O jogo ainda não liberou a troca de hunt. Recarregue a sessão para tentar novamente.');
-    } finally {
+      const verifyByMap = ultraMode() || inTarget(target);
+      if (row.classList.contains('on')) return {source: ultraMode() || !inTarget(target) ? 'map' : 'hud'};
+
+      signal.throwIfAborted();
+      sameAccount(session.account);
+      if (Date.now() >= session.boundary || !row.isConnected || exitControl()?.disabled) return null;
+      const toast = document.querySelector('#toast');
+      const previousNotice = toast?.firstChild;
+      click(row);
+      const mobile = nodes('#hunt-analyser .ha-cacar')[0];
+      if (mobile) click(mobile);
+      const result = await waitFor(() => {
+        if (document.querySelector('#confirmar:not(.hidden)')) return {confirmation: true};
+        if (!verifyByMap && !ultraMode() && inTarget(target)) return {source: 'hud'};
+        if (panelOpen(mapPanel) && document.querySelector(`${listRows}.on[data-slug="${CSS.escape(target.slug)}"]`)) return {source: 'map'};
+        if (!panelOpen(mapPanel)) return {accepted: true};
+        return departureNotice(toast, previousNotice);
+      }, signal, `O jogo ainda não confirmou o pedido de entrada em ${target.name}.`, 10000,
+      ['modal-corpo', 'hud-hunt', 'eco-onde', 'toast']).catch(error => {
+        if (!(error instanceof GameTimeout)) throw error;
+        return null;
+      });
+      if (result?.confirmation) throw new Error('O jogo pediu confirmação para trocar de hunt.');
+      if (result?.source || result?.retryAt) return result;
+      if (result?.accepted && !verifyByMap && !ultraMode()) {
+        try {
+          await waitFor(() => inTarget(target) || ultraMode(), signal, 'O indicador da hunt ainda não atualizou.', 1800, ['hud-hunt', 'eco-onde']);
+          if (!ultraMode()) return {source: 'hud'};
+        } catch (error) {
+          if (!(error instanceof GameTimeout)) throw error;
+        }
+      }
+      status = {...status, message: `Conferindo no mapa a chegada em ${target.name}…`};
       closePanel(mapPanel);
+      for (let check = 0; check < 3 && Date.now() < session.boundary; check++) {
+        if (check) await sleep(1000, signal);
+        await mapList(signal);
+        const activeRows = await regionList(target.regionId, signal, target.region);
+        if (activeRows.some(entry => entry.dataset.slug === target.slug && entry.classList.contains('on'))) return {source: 'map'};
+        closePanel(mapPanel);
+      }
+      return null;
+    } finally {
+      if (!document.querySelector('#confirmar:not(.hidden)')) closePanel(mapPanel);
     }
+  }
+
+  async function travel(session, target, signal) {
+    let retryAt = 0;
+    let retryDelay = 3000;
+    while (await waitForDeparture(session, retryAt, signal)) {
+      sameAccount(session.account);
+      let result;
+      try {
+        result = await tryTravel(session, target, signal);
+      } catch (error) {
+        if (!(error instanceof GameTimeout)) throw error;
+      }
+      if (result?.source) return result.source;
+      retryAt = Math.max(result?.retryAt ?? 0, Date.now() + retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 60000);
+    }
+    return false;
   }
 
   function nextRollover(now = new Date()) {
