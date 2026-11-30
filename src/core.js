@@ -9,7 +9,7 @@ globalThis.WeeklyCatch = (() => {
     if (!/^\d+$|^\d{1,3}(?:[., ]\d{3})+$/.test(text)) return NaN;
     return Number(text.replace(/\D/g, ''));
   };
-  function planMap(hunts, trainerLevel, caught) {
+  function planMap(hunts, trainerLevel, caught, caughtIds) {
     const byRegion = new Map();
     const all = new Set();
     let target;
@@ -21,7 +21,7 @@ globalThis.WeeklyCatch = (() => {
       for (const name of hunt.species) {
         const species = key(name);
         region.total.add(species);
-        if (caught.has(species)) continue;
+        if (caught.has(species) || (name === hunt.name && caughtIds.has(hunt.primaryId))) continue;
         all.add(species);
         region.pending.add(species);
         missing.push(species);

@@ -4,20 +4,35 @@
   if (!/^\/app\/?$/.test(location.pathname)) return;
   const {clean, key, number, planMap} = WeeklyCatch;
   const openPokedex = 'button[data-modal="pokedex"]';
+  const catchBadge = `${openPokedex} .tc-selo`;
+  const catchPing = '#tc-ping:not(.hidden) .tc-ping-txt small';
+  const modal = '#modal:not(.hidden)';
   const pokedexPanel = '#dex-painel';
   const weeklyPanel = '#tc';
+  const mapPanel = '#mapa-principal';
+  const listRows = '#ml-corpo .ml-linha[data-slug]';
+  const regionTabs = '#f-regiao [data-regiao]';
+  const availableRegions = `${regionTabs}:not(.mapa-area-travada):not(:disabled):not([aria-disabled="true"])`;
+  const mapCacheMs = 120000;
+  const fallbackCheckMs = 30000;
   let job = null;
+  let lastSession;
   let refreshQueued = false;
   let lastInspection = 0;
   let weekDeadline = 0;
   let status = {message: 'Verificando o jogo ao abrir o painel.', running: false};
+
+  function ultraMode() {
+    return document.documentElement.classList.contains('modo-ultra');
+  }
 
   function visible(element) {
     return Boolean(element?.getClientRects().length && getComputedStyle(element).visibility === 'visible');
   }
 
   function nodes(spec, root = document) {
-    return [...root.querySelectorAll(spec)].filter(visible);
+    const matches = [...root.querySelectorAll(spec)];
+    return ultraMode() ? matches.filter(element => !element.closest('[hidden], .hidden')) : matches.filter(visible);
   }
 
   function one(spec, label, root) {
@@ -65,19 +80,26 @@
   }
 
   async function clickWhenReady(selector, label, signal) {
-    const element = await waitFor(() => one(selector, label), signal);
+    const element = await waitFor(() => {
+      if (ultraMode() && selector.startsWith('button[data-modal=')) {
+        return document.querySelector(`.menu-topo ${selector}`) ?? document.querySelector(selector);
+      }
+      return one(selector, label);
+    }, signal);
     signal.throwIfAborted();
     click(element);
   }
 
   function trainerLevel() {
-    const value = number(one('#tr-level', 'nível do treinador').innerText);
+    if (ultraMode()) return Number.MAX_SAFE_INTEGER;
+    const value = number(document.querySelector('#tr-level')?.textContent);
     if (!Number.isSafeInteger(value) || value < 1) throw new Error('Nível do treinador não identificado.');
     return value;
   }
 
   function currentAccount() {
-    const account = clean(one('#tr-nick', 'nome da conta').innerText);
+    const account = clean(document.querySelector('#tr-nick')?.textContent);
+    if ((!account || account === '—') && ultraMode()) return '\0ultra';
     if (!account || account === '—') throw new Error('Entre no jogo para consultar o Top Catch.');
     return account;
   }
@@ -86,12 +108,30 @@
     if (currentAccount() !== account) throw new Error('A conta ativa mudou.');
   }
 
+  function panelOpen(selector) {
+    return Boolean(document.querySelector(`${modal} ${selector}`));
+  }
+
   function closePanel(selector) {
-    if (nodes(selector).length === 1) click(one('#modal-fechar', 'fechar painel'));
+    if (panelOpen(selector)) click(one('#modal-fechar', 'fechar painel'));
   }
 
   function canOpenPanel(...panels) {
-    return !nodes('#modal:not(.hidden)').length || panels.some(panel => nodes(panel).length === 1);
+    if (document.querySelector('#confirmar:not(.hidden)')) return false;
+    return ultraMode() || !document.querySelector(modal) || panels.some(panelOpen);
+  }
+
+  async function waitForPanel(signal, ...panels) {
+    if (!canOpenPanel(...panels)) {
+      const observer = watchGame(signal);
+      try {
+        status = {...status, message: 'Aguardando o painel do jogo ficar livre.'};
+        while (!canOpenPanel(...panels)) await observer.wait(3000);
+      } finally {
+        observer.close();
+      }
+    }
+    signal.throwIfAborted();
   }
 
   function nativeSnapshot(panel) {
@@ -102,22 +142,27 @@
       return null;
     }
     if (panel.querySelector('.tc-heroi.apurando, #tc-msg .tc-carregando')) return null;
-    const week = clean(one('.tc-datas > span', 'período semanal', panel).innerText);
-    const count = number(one('#tc-n', 'contador semanal', panel).dataset.n);
-    const cards = nodes('#tc-grade .tc-card[data-chave]', panel);
-    const ids = new Set(cards.map(card => card.dataset.chave));
-    const names = cards.map(card => key(card.querySelector('.dx-nome')?.innerText));
-    if (!week || !Number.isSafeInteger(count) || ids.has('') || ids.size !== count || cards.length !== count || names.includes('')) {
+    const week = clean(panel.querySelector('.tc-datas > span')?.textContent);
+    const count = number(panel.querySelector('#tc-n')?.dataset.n);
+    const listCount = number(panel.querySelector('#tc-esp-conta')?.textContent ?? count);
+    const cards = [...panel.querySelectorAll('#tc-grade:not([hidden]) .tc-card[data-chave]')];
+    const entries = new Set(cards.map(card => card.dataset.chave));
+    const caught = new Set(cards.map(card => key(card.querySelector('.dx-nome')?.textContent)));
+    if (!week || !Number.isSafeInteger(count) || entries.has('') ||
+        entries.size !== listCount || cards.length !== listCount || caught.has('')) {
       throw new Error('A lista semanal ainda não corresponde ao total da Pokédex.');
     }
-    return {week, count, caught: new Set(names)};
+    const caughtIds = new Set(cards.map(card => card.dataset.poke).filter(Boolean));
+    return {week, count, caught, caughtIds, entries};
   }
 
   async function weekly(signal, previousWeek) {
+    await waitForPanel(signal, pokedexPanel);
+    const opened = !panelOpen(pokedexPanel);
     let fingerprint;
     try {
-      if (!nodes(weeklyPanel).length) {
-        if (!nodes(pokedexPanel).length) await clickWhenReady(openPokedex, 'abrir Pokédex', signal);
+      if (!panelOpen(weeklyPanel)) {
+        if (opened) await clickWhenReady(openPokedex, 'abrir Pokédex', signal);
         await clickWhenReady('#dex-abas [data-painel="topcatch"]', 'abrir Top Catch', signal);
       }
       return await waitFor(() => {
@@ -127,7 +172,7 @@
           fingerprint = undefined;
           return null;
         }
-        const current = JSON.stringify([next.week, next.count, [...next.caught].sort()]);
+        const current = JSON.stringify([next.week, next.count, ...next.entries]);
         if (current !== fingerprint) {
           fingerprint = current;
           return null;
@@ -135,19 +180,16 @@
         return next;
       }, signal, previousWeek ? 25000 : 12000);
     } finally {
-      closePanel(pokedexPanel);
+      if (opened) closePanel(pokedexPanel);
     }
   }
 
-  const mapPanel = '#mapa-principal';
-  const listRows = '#ml-corpo .ml-linha[data-slug]';
-  const regionTabs = '#f-regiao [data-regiao]';
-  const availableRegions = `${regionTabs}:not(.mapa-area-travada):not(:disabled):not([aria-disabled="true"])`;
-
   async function mapList(signal) {
-    if (!nodes(mapPanel).length) await clickWhenReady('button[data-modal="mapa"]', 'abrir mapa', signal);
+    await waitForPanel(signal, mapPanel);
+    if (!panelOpen(mapPanel)) await clickWhenReady('button[data-modal="mapa"]', 'abrir mapa', signal);
     const list = await waitFor(() => one('#mapa-modo [data-modo="lista"]', 'modo lista do mapa'), signal);
-    if (list.getAttribute('aria-checked') !== 'true') click(list);
+    const unlocked = document.querySelector('#f-liberadas:not(:checked)');
+    if (unlocked) click(unlocked);
     for (const id of ['#f-mapa', '#f-nivel-min', '#f-nivel-max']) {
       const input = document.querySelector(id);
       if (input?.value) {
@@ -159,6 +201,8 @@
       const filter = document.querySelector(selector);
       if (filter?.getAttribute('aria-pressed') === 'false') click(filter);
     }
+    const current = list.isConnected ? list : one('#mapa-modo [data-modo="lista"]', 'modo lista do mapa');
+    if (current.getAttribute('aria-checked') !== 'true') click(current);
   }
 
   async function regionList(id, signal) {
@@ -166,7 +210,7 @@
     const tab = await waitFor(() => one(selector, 'região liberada'), signal);
     if (tab.getAttribute('aria-selected') !== 'true') click(tab);
     return waitFor(() => {
-      if (!nodes(`${selector}[aria-selected="true"]`).length || !nodes('#ml-corpo').length) return null;
+      if (!panelOpen(mapPanel) || !document.querySelector(`${selector}[aria-selected="true"]`) || !document.querySelector('#ml-corpo')) return null;
       const rows = [...document.querySelectorAll(listRows)];
       const footer = document.querySelector('#mapa-rodape-txt')?.textContent;
       const count = Number(clean(footer).match(/^\d+/)?.[0]);
@@ -181,37 +225,45 @@
       if (!tabs.length) throw new Error('Nenhuma região encontrada no mapa do jogo.');
       const regions = nodes(availableRegions).map(tab => ({
         id: tab.dataset.regiao,
-        name: clean(tab.querySelector('.mapa-reg-nome')?.innerText).replace(/^✓\s*/, '')
+        name: clean(tab.querySelector('.mapa-reg-nome')?.textContent).replace(/^✓\s*/, '')
       }));
       const hunts = [];
+      let activeHunt;
       for (const region of regions) {
         signal.throwIfAborted();
         const rows = await regionList(region.id, signal);
         for (const row of rows) {
           if (row.getAttribute('aria-disabled') !== 'false' || row.disabled || row.classList.contains('travada')) continue;
-          const name = clean(row.querySelector('.ml-nome')?.innerText);
-          const minLevel = number(clean(row.querySelector('.ml-nv')?.innerText).match(/\d[\d., ]*$/)?.[0]);
+          const name = clean(row.querySelector('.ml-nome')?.textContent);
+          const minLevel = number(clean(row.querySelector('.ml-nv')?.textContent).match(/\d[\d., ]*$/)?.[0]);
           if (!name || !Number.isSafeInteger(minLevel) || minLevel < 1) {
             throw new Error('Uma hunt liberada não apresentou nome e nível no mapa.');
           }
-          const others = row.querySelector('.ml-outras')?.innerText.split(':').slice(1).join(':') ?? '';
+          const others = row.querySelector('.ml-outras')?.textContent.split(':').slice(1).join(':') ?? '';
+          if (row.classList.contains('on')) activeHunt = name;
           hunts.push({name, minLevel, region: region.name, regionId: region.id, slug: row.dataset.slug,
             species: [...new Set([name, ...others.split(',').map(clean).filter(Boolean)])]});
         }
+        if (globalThis.scheduler?.yield) await scheduler.yield();
+        else await sleep(30, signal);
       }
-      return {hunts, regions: regions.length};
+      return {hunts, regions: regions.length, activeHunt};
     } finally {
       closePanel(mapPanel);
     }
   }
 
-function currentHunt() {
-    const hunt = nodes('#hud-hunt[data-poke-id]')[0];
-    return clean(hunt?.innerText.split(' · ')[0]);
+  function currentHunt() {
+    const hunt = document.querySelector('#eco-painel[aria-hidden="false"] #eco-onde, #hud-hunt[data-poke-id]');
+    return clean(hunt?.textContent.split(' · ')[0]);
   }
 
   function inTarget(target) {
     return key(currentHunt()) === key(target.name);
+  }
+
+  function exitControl() {
+    return document.querySelector('#eco-painel[aria-hidden="false"] #eco-ir-centro:not(.hidden), #hunt-saida:not(.hidden) #ir-centro');
   }
 
   async function waitForDeparture(session, retryAt, signal) {
@@ -221,18 +273,16 @@ function currentHunt() {
       signal.throwIfAborted();
       const now = Date.now();
       if (now >= session.boundary) return false;
-      if (!nodes(mapPanel).length) throw new Error('O mapa foi fechado. Recarregue a sessão para continuar.');
-
-      const exit = document.querySelector('#hunt-saida:not(.hidden) #ir-centro');
+      const exit = exitControl();
       let message;
       if (exit?.disabled) {
         clearSince = undefined;
-        const countdown = clean(document.querySelector('#ir-centro-conta')?.textContent).match(/^(\d+(?:[.,]\d+)?)\s*s$/i);
+        const countdown = clean(exit.querySelector('#ir-centro-conta, #eco-ir-centro-conta')?.textContent).match(/^(\d+(?:[.,]\d+)?)\s*s$/i);
         combatUntil = countdown ? now + Math.ceil(Number(countdown[1].replace(',', '.')) * 1000) + 50 : undefined;
         message = countdown ? `Em combate · saída em ${countdown[1]} s.` : 'Aguardando o fim do combate.';
       } else {
         clearSince ??= now;
-        const outOfCombatAt = exit ? combatUntil ?? clearSince + 3000 : now;
+        const outOfCombatAt = exit || (ultraMode() && session.hunt) ? combatUntil ?? clearSince + 3000 : now;
         const remaining = Math.max(outOfCombatAt, retryAt) - now;
         if (remaining <= 0) return true;
         const seconds = Math.ceil(remaining / 1000);
@@ -246,7 +296,7 @@ function currentHunt() {
   }
 
   function departureNotice(toast, previousText) {
-    if (!toast || toast.firstChild === previousText || !visible(toast)) return null;
+    if (!toast || toast.firstChild === previousText || toast.classList.contains('hidden')) return null;
     const message = clean(toast.textContent);
     const match = key(message).match(/^(?:em combate|in combat|en combate|voce entrou numa area ha pouco|you just entered an area|acabas de entrar a un area)\s*[—-]\s*(?:espere|wait|espera)\s+(\d+(?:[.,]\d+)?)\s*s\b/);
     return match ? {retryAt: Date.now() + Math.ceil(Number(match[1].replace(',', '.')) * 1000)} : null;
@@ -254,20 +304,25 @@ function currentHunt() {
 
   async function travel(session, target, signal) {
     try {
-      await mapList(signal);
       let retryAt = 0;
       for (let attempt = 0; attempt < 3; attempt++) {
+        if (!await waitForDeparture(session, retryAt, signal)) return false;
+        await mapList(signal);
         const rows = await regionList(target.regionId, signal);
         const row = rows.find(entry => entry.dataset.slug === target.slug && entry.getAttribute('aria-disabled') === 'false');
         if (!row || target.minLevel > trainerLevel()) {
           throw new Error('A hunt saiu da lista de opções liberadas. Recarregue a sessão.');
         }
-        const sameName = inTarget(target);
-        if (row.classList.contains('on') && sameName) return;
+        const verifyByMap = ultraMode() || inTarget(target);
+        if (row.classList.contains('on') && verifyByMap) return true;
 
-        if (!await waitForDeparture(session, retryAt, signal)) return;
         sameAccount(session.account);
+        if (Date.now() >= session.boundary) return false;
         if (!row.isConnected) continue;
+        if (exitControl()?.disabled) {
+          closePanel(mapPanel);
+          continue;
+        }
         const toast = document.querySelector('#toast');
         const previousNotice = toast?.firstChild;
         click(row);
@@ -275,7 +330,7 @@ function currentHunt() {
         if (mobile) click(mobile);
         const result = await waitFor(() => {
           if (nodes('#confirmar:not(.hidden)').length) return {confirmation: true};
-          if (!nodes(mapPanel).length) return {accepted: true};
+          if (!panelOpen(mapPanel)) return {accepted: true};
           return departureNotice(toast, previousNotice);
         }, signal).catch(() => {
           signal.throwIfAborted();
@@ -284,15 +339,22 @@ function currentHunt() {
         if (result?.confirmation) throw new Error('O jogo pediu confirmação para trocar de hunt.');
         if (!result?.accepted) {
           retryAt = result?.retryAt ?? 0;
+          closePanel(mapPanel);
           continue;
         }
-        await waitFor(() => inTarget(target), signal, 12000);
-        if (sameName) {
-          await mapList(signal);
-          await regionList(target.regionId, signal);
-          await waitFor(() => document.querySelector(`${listRows}.on[data-slug="${CSS.escape(target.slug)}"]`), signal);
+        if (verifyByMap || ultraMode()) {
+          for (let check = 0; check < 3; check++) {
+            if (check) await sleep(650, signal);
+            await mapList(signal);
+            const activeRows = await regionList(target.regionId, signal);
+            if (activeRows.some(entry => entry.dataset.slug === target.slug && entry.classList.contains('on'))) return true;
+            closePanel(mapPanel);
+          }
+          throw new Error('O mapa ainda não confirmou a troca de hunt.');
+        } else {
+          await waitFor(() => inTarget(target), signal, 12000);
         }
-        return;
+        return true;
       }
       throw new Error('O jogo ainda não liberou a troca de hunt. Recarregue a sessão para tentar novamente.');
     } finally {
@@ -306,7 +368,8 @@ function currentHunt() {
   }
 
   function queueFor(session) {
-    return planMap(session.map.hunts, session.currentLevel, session.progress.caught);
+    const {caught, caughtIds} = session.progress;
+    return planMap(session.map.hunts, session.currentLevel, caught, caughtIds);
   }
 
   function updateStatus(session, queue, {running = false, message} = {}) {
@@ -318,7 +381,7 @@ function currentHunt() {
       week: progress.week,
       caught: progress.count,
       regions: map.regions,
-      hunt: currentHunt(),
+      hunt: ultraMode() ? session.hunt : currentHunt(),
       region: target?.region,
       regionRemaining: queue.regionRemaining,
       regionTotal: queue.regionTotal,
@@ -329,14 +392,75 @@ function currentHunt() {
     };
   }
 
-  async function inspect(signal, progress) {
+  async function inspect(signal, {progress, force = false} = {}) {
     const account = currentAccount();
+    const currentLevel = trainerLevel();
+    const now = Date.now();
+    const cached = !force && lastSession?.account === account ? lastSession : null;
+    if (!progress && cached && now < cached.boundary && now - cached.checkedAt < 8000 &&
+        !document.querySelector(catchBadge) && !panelOpen(weeklyPanel)) {
+      progress = cached.progress;
+    }
     progress ??= await weekly(signal);
-    const checkedAt = Date.now();
+    const checkedAt = progress === cached?.progress ? cached.checkedAt : Date.now();
     const boundary = nextRollover();
-    const map = await discoverMap(signal);
+    const reusableMap = cached?.mapLevel === currentLevel && now - cached.mapAt < mapCacheMs;
+    const map = reusableMap ? cached.map : await discoverMap(signal);
     sameAccount(account);
-    return {progress, map, boundary, account, currentLevel: trainerLevel(), checkedAt};
+    return {progress, map, boundary, account, currentLevel: trainerLevel(), checkedAt, mapLevel: currentLevel,
+      hunt: reusableMap ? cached.hunt : map.activeHunt,
+      mapAt: reusableMap ? cached.mapAt : Date.now()};
+  }
+
+  function readCatchPing() {
+    const element = document.querySelector(catchPing);
+    const [name, total] = clean(element?.textContent).split(' · ');
+    const count = number(total?.match(/^([\d., ]+)\s+(?:na semana|this week|en la semana)$/i)?.[1]);
+    return element && {element, name: key(name), count};
+  }
+
+  function watchGame(signal) {
+    let resume;
+    let observedPing;
+    const observer = new MutationObserver(records => {
+      if (records.every(record => record.target === document.body)) {
+        if (!records.some(record => [...record.addedNodes].some(node => node.id === 'tc-ping'))) return;
+        observePing();
+      }
+      resume?.();
+    });
+    function observePing() {
+      const ping = document.getElementById('tc-ping');
+      if (ping && ping !== observedPing) {
+        observedPing = ping;
+        observer.observe(ping, {childList: true});
+      }
+    }
+    const dex = document.querySelector(openPokedex);
+    if (dex) observer.observe(dex, {childList: true, characterData: true, subtree: true});
+    for (const id of ['modal', 'confirmar']) {
+      const panel = document.getElementById(id);
+      if (panel) observer.observe(panel, {attributes: true, attributeFilter: ['class']});
+    }
+    observer.observe(document.body, {childList: true});
+    observePing();
+    return {
+      wait(ms) {
+        signal.throwIfAborted();
+        return new Promise((resolve, reject) => {
+          const finish = () => {
+            clearTimeout(timer);
+            signal.removeEventListener('abort', aborted);
+            resume = undefined;
+          };
+          const aborted = () => { finish(); reject(signal.reason); };
+          resume = () => { finish(); resolve(); };
+          const timer = setTimeout(resume, ms);
+          signal.addEventListener('abort', aborted, {once: true});
+        });
+      },
+      close() { observer.disconnect(); }
+    };
   }
 
   async function run(session, signal) {
@@ -350,63 +474,94 @@ function currentHunt() {
       const next = await weekly(signal, rollover ? previous.week : undefined);
       check();
       if (next.week !== previous.week) {
-        const fresh = await inspect(signal, next);
+        const fresh = await inspect(signal, {progress: next});
         sameAccount(session.account);
+        lastSession = fresh;
         weekDeadline = fresh.boundary;
         updateStatus(fresh, queueFor(fresh), {message: 'Nova semana detectada. Fila recalculada.'});
         return false;
       }
-      if (next.count < previous.count || [...previous.caught].some(name => !next.caught.has(name))) {
-        throw new Error('O jogo mostrou um progresso semanal anterior. Recarregue a sessão.');
+      if (next.count >= previous.count) {
+        session.progress = {...next, caught: new Set([...previous.caught, ...next.caught]),
+          caughtIds: new Set([...previous.caughtIds, ...next.caughtIds])};
       }
-      session.progress = next;
       session.checkedAt = Date.now();
       return true;
     }
 
+    const observer = watchGame(signal);
+    const seenPings = new WeakSet();
+    let pendingCount = 0;
     let activeSlug;
-    while (true) {
-      check();
-      await waitFor(() => canOpenPanel(mapPanel, pokedexPanel), signal, 30000);
-      if (Date.now() >= session.boundary) {
-        await refresh(true);
-        return;
-      }
-      const currentLevel = trainerLevel();
-      if (currentLevel !== session.currentLevel) session.map = await discoverMap(signal);
-      session.currentLevel = currentLevel;
-      const queue = queueFor(session);
-      const target = queue.target;
-      if (!target) {
-        updateStatus(session, queue);
-        return;
-      }
-      if (activeSlug !== target.slug || !inTarget(target)) {
-        updateStatus(session, queue, {running: true, message: `Indo para ${target.name} · Nv ${target.minLevel.toLocaleString('pt-BR')}…`});
-        await travel(session, target, signal);
-        check();
-        activeSlug = target.slug;
-      }
+    try {
       while (true) {
-        const message = document.querySelector('#auto-ball-sem-parar:checked')
-          ? 'Aguardando confirmação da captura no Top Catch.'
-          : 'Aguardando captura no jogo.';
-        if (status.message !== message) updateStatus(session, queueFor(session), {running: true, message});
-        await sleep(1500, signal);
         check();
-
-        const now = Date.now();
-        const rollover = now >= session.boundary;
-        if (!rollover && !inTarget(target)) throw new Error('A hunt ativa mudou. Recarregue a sessão.');
-        if (!canOpenPanel(pokedexPanel)) continue;
-
-        const elapsed = now - session.checkedAt;
-        const badge = document.querySelector(`${openPokedex} .tc-selo`);
-        if (!rollover && elapsed < 60000 && (elapsed < 10000 || !badge)) continue;
-        if (!await refresh(rollover)) return;
-        if (target.missing.some(name => session.progress.caught.has(name))) break;
-        updateStatus(session, queueFor(session), {running: true, message});
+        if (Date.now() >= session.boundary) {
+          await refresh(true);
+          return;
+        }
+        session.currentLevel = trainerLevel();
+        let queue = queueFor(session);
+        if (!queue.target && (session.currentLevel !== session.mapLevel ||
+            (ultraMode() && Date.now() - session.mapAt >= 10000))) {
+          session.map = await discoverMap(signal);
+          check();
+          session.mapLevel = session.currentLevel;
+          session.mapAt = Date.now();
+          queue = queueFor(session);
+        }
+        const target = queue.target;
+        if (!target) {
+          updateStatus(session, queue);
+          return;
+        }
+        if (activeSlug !== target.slug || (!ultraMode() && !inTarget(target))) {
+          updateStatus(session, queue, {running: true, message: `Indo para ${target.name} · Nv ${target.minLevel.toLocaleString('pt-BR')}…`});
+          if (!await travel(session, target, signal)) continue;
+          check();
+          activeSlug = target.slug;
+          session.hunt = target.name;
+        }
+        const hunt = session.map.hunts.find(entry => entry.slug === target.slug && entry.regionId === target.regionId);
+        if (!ultraMode()) hunt.primaryId = document.querySelector('#hud-hunt[data-poke-id]')?.dataset.pokeId;
+        const confirmed = () => target.missing.some(name => session.progress.caught.has(name) ||
+          (name === key(target.name) && session.progress.caughtIds.has(hunt.primaryId)));
+        const waiting = 'Aguardando uma nova espécie no Top Catch.';
+        while (!confirmed()) {
+          check();
+          const now = Date.now();
+          if (now >= session.boundary) {
+            await refresh(true);
+            return;
+          }
+          if (!ultraMode() && !inTarget(target)) throw new Error('A hunt ativa mudou. Recarregue a sessão.');
+          const ping = readCatchPing();
+          if (ping && !seenPings.has(ping.element)) {
+            seenPings.add(ping.element);
+            if (Number.isSafeInteger(ping.count)) pendingCount = Math.max(pendingCount, ping.count);
+            if (ping.name && ping.count === session.progress.count + 1 && !session.progress.caught.has(ping.name)) {
+              session.progress.caught.add(ping.name);
+              session.progress.count = ping.count;
+              session.checkedAt = now;
+              queue = queueFor(session);
+              if (confirmed()) break;
+            }
+          }
+          const free = canOpenPanel(pokedexPanel);
+          const hinted = pendingCount > session.progress.count || Boolean(document.querySelector(catchBadge));
+          const refreshAt = session.checkedAt + (hinted ? 3000 : fallbackCheckMs);
+          if (free && now >= refreshAt) {
+            if (!await refresh(false)) return;
+            queue = queueFor(session);
+            continue;
+          }
+          const message = free ? waiting : 'Aguardando o painel do jogo ficar livre.';
+          updateStatus(session, queue, {running: true, message});
+          await observer.wait(Math.max(250, Math.min(free ? refreshAt - now : 5000, session.boundary - now)));
+        }
       }
+    } finally {
+      observer.close();
     }
   }
 
@@ -422,8 +577,8 @@ function currentHunt() {
       await navigator.locks.request('weekly-catch-session', {ifAvailable: true}, async lock => {
         signal.throwIfAborted();
         if (!lock) throw new Error('Já existe uma sessão de captura semanal em outra aba do jogo.');
-        if (!canOpenPanel(mapPanel, pokedexPanel)) throw new Error('Feche o painel aberto no jogo para consultar o mapa e a Pokédex.');
-        const session = await inspect(signal);
+        const session = await inspect(signal, {force: action === 'refresh'});
+        lastSession = session;
         weekDeadline = session.boundary;
         const queue = queueFor(session);
         const newWeek = Boolean(previousStatus.week && previousStatus.week !== session.progress.week);
@@ -455,7 +610,7 @@ function currentHunt() {
       return;
     }
     if (request.action === 'stop') {
-      if (job && status.running && !job.signal.aborted) {
+      if (job && (status.running || status.checking) && !job.signal.aborted) {
         status = {...status, stopping: true, message: 'Parando o progresso semanal…'};
         job.abort(new Error('Progresso semanal parado por você.'));
       }

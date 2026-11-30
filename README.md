@@ -2,7 +2,7 @@
 
 **Fila de hunts para o Top Catch semanal do PokeIdle.io**
 
-Extensão do Chrome · Manifest V3 · Versão 0.5.2
+Extensão do Chrome · Manifest V3 · Versão 0.5.3
 
 A extensão lê o **Mapa** e o **Top Catch** da Pokédex. Ela encontra as espécies que faltam na semana e percorre as hunts liberadas para a conta, do menor nível exigido ao maior, mesmo quando isso significa mudar de região.
 
@@ -13,6 +13,8 @@ A extensão lê o **Mapa** e o **Top Catch** da Pokédex. Ela encontra as espéc
 3. Acompanhe a hunt atual, o total da semana e a barra de espécies registradas na região da fila. **Parar progresso** interrompe as trocas de hunt. Os arremessos continuam conforme a opção ativa no jogo.
 
 Use **Recarregar sessão** para recalcular a fila ao mudar de conta, subir de nível ou iniciar uma nova semana. Se houver progresso em andamento, a extensão interrompe as trocas de hunt e recalcula a fila. Se a semana virar durante o progresso, ela consulta o novo período automaticamente.
+
+Você pode fechar o painel da extensão ou usar outra aba enquanto a aba do PokeIdle.io continuar carregada. A fila também funciona em **Ultra Economia** e mantém o modo ativo.
 
 A leitura usa o mapa em modo lista e limpa filtros que esconderiam hunts. Em Outland, considera a faixa ativa no mapa. Entre duas hunts, a extensão aguarda os três segundos exigidos após o combate e respeita o tempo indicado pelo jogo antes de tentar de novo. [Termos do PokeIdle.io](https://pokeidle.io/termos)
 
@@ -30,6 +32,7 @@ Para atualizar uma cópia já instalada, pare o progresso, substitua os arquivos
 | O que apareceu | O que conferir |
 | --- | --- |
 | **Começar progresso** está desativado | Aguarde a leitura do jogo. O painel indica se há espécies pendentes em hunts liberadas. |
-| **Aguardando confirmação da captura** | Confira os arremessos e o estoque de Pokébolas no jogo. O painel aguarda o registro no Top Catch antes de seguir. |
+| **Aguardando uma nova espécie no Top Catch** | A fila avança quando o jogo confirma uma espécie pendente da hunt. Capturas repetidas podem aparecer no jogo sem alterar o progresso semanal. |
+| **Aguardando o painel do jogo ficar livre** | A extensão retoma a consulta quando o painel que você está usando fecha. |
 | O painel mostra uma contagem para trocar de hunt | A extensão aguarda automaticamente. Se o combate voltar, os três segundos são contados de novo. |
 | A semana ou a conta mudou | Clique em **Recarregar sessão** na aba da conta correta. |

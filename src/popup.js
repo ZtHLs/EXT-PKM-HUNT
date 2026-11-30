@@ -16,7 +16,7 @@ async function initialize() {
     const stopping = Boolean(response?.stopping);
     const busy = response?.checking || response?.running;
     el('start').disabled = !response?.ready || busy;
-    el('stop').disabled = !response?.running || stopping;
+    el('stop').disabled = !busy || stopping;
     el('refresh').disabled = !response || Boolean(response.checking) || stopping;
     el('stop').textContent = stopping ? 'Parando…' : 'Parar progresso';
     const details = [];
