@@ -238,7 +238,10 @@
       return;
     }
     if (request.action === 'stop') {
-      job?.abort(new Error('Automação pausada por você.'));
+      if (job && !job.signal.aborted) {
+        status = {running: true, stopping: true, message: 'Parando o progresso semanal…'};
+        job.abort(new Error('Progresso semanal parado por você.'));
+      }
       respond(status);
       return;
     }
@@ -253,7 +256,7 @@
     (async () => {
       const {profile, catalog, milestone = null} = await chrome.storage.local.get(['profile', 'catalog', 'milestone']);
       if (!profile?.weeklyPanel) throw new Error('Configure a integração na página de opções.');
-      if (!catalog?.length) throw new Error('Importe o catálogo na Pokédex do guia.');
+      if (!catalog?.length) throw new Error('Importe o catálogo na página de opções.');
       if (milestone !== null && (!Number.isSafeInteger(milestone) || milestone < 1)) throw new Error('Configure o milestone.');
       if (!navigator.locks) throw new Error('O navegador não disponibilizou o bloqueio de abas.');
       await navigator.locks.request('weekly-catch-session', {ifAvailable: true, signal}, async lock => {

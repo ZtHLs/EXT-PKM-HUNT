@@ -26,7 +26,28 @@ const sequences = new Set(['openWeekly', 'closeWeekly', 'openMap', 'confirmTrave
 const el = id => document.getElementById(id);
 
 async function initialize() {
-  const {profile, milestone} = await chrome.storage.local.get(['profile', 'milestone']);
+  const {profile, milestone, catalog} = await chrome.storage.local.get(['profile', 'milestone', 'catalog']);
+  const showCatalog = count => {
+    el('catalog-summary').textContent = count ? `${count} hunts no catálogo salvo.` : 'Nenhum catálogo salvo.';
+  };
+  const catalogForm = el('catalog-form');
+  const importButton = catalogForm.querySelector('button[type="submit"]');
+  showCatalog(catalog?.length);
+  catalogForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    importButton.disabled = true;
+    try {
+      const catalog = WeeklyCatch.catalogFromText(el('catalog-input').value);
+      await chrome.storage.local.set({catalog, catalogAt: new Date().toISOString()});
+      showCatalog(catalog.length);
+      el('catalog-input').value = '';
+      el('catalog-status').textContent = 'Catálogo salvo. Ele será usado na próxima sessão.';
+    } catch (error) {
+      el('catalog-status').textContent = error.message;
+    } finally {
+      importButton.disabled = false;
+    }
+  });
   el('milestone').value = milestone ?? '';
   for (const [title, fields] of groups) {
     const fieldset = document.createElement('fieldset');

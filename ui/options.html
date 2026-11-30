@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Opções da captura semanal</title>
   <link rel="stylesheet" href="ui.css">
-  <script defer src="options.js"></script>
+  <script defer src="../src/core.js"></script>
+  <script defer src="../src/options.js"></script>
 </head>
 <body>
   <main>
@@ -13,7 +14,16 @@
       <span class="capture-mark" aria-hidden="true"></span>
       <h1>Captura semanal</h1>
     </header>
-    <p>Importe as hunts em <a href="https://pokeidleguide.io/#pokedex" target="_blank" rel="noreferrer">PokéIdle Hub → Pokédex</a>. Use a aba Captura e Shiny sem filtros e clique em Importar catálogo no ícone da extensão.</p>
+    <form id="catalog-form">
+      <h2>Catálogo de hunts</h2>
+      <p id="catalog-summary" class="muted"></p>
+      <label>Cole quatro colunas de uma planilha
+        <textarea id="catalog-input" rows="5" required aria-describedby="catalog-help"></textarea>
+      </label>
+      <p id="catalog-help" class="muted">Use ID, espécie, região e nível mínimo, nessa ordem. O cabeçalho é opcional. A importação substitui o catálogo salvo.</p>
+      <button type="submit">Importar catálogo</button>
+      <p id="catalog-status" role="status"></p>
+    </form>
     <form id="settings">
       <label>Parar ao atingir este milestone (opcional)
         <input id="milestone" type="number" min="1" step="1" placeholder="Todas as hunts liberadas">

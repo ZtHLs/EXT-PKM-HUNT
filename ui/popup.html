@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Captura semanal</title>
   <link rel="stylesheet" href="ui.css">
-  <script defer src="popup.js"></script>
+  <script defer src="../src/popup.js"></script>
 </head>
 <body class="popup">
   <main>
@@ -16,9 +16,8 @@
     <p id="catalog" class="muted"></p>
     <p id="status" class="status" role="status"></p>
     <div class="controls">
-      <button id="start" class="primary" type="button" hidden>Iniciar</button>
-      <button id="stop" type="button" hidden>Pausar</button>
-      <button id="import" class="primary" type="button" hidden>Importar catálogo</button>
+      <button id="start" class="primary" type="button" disabled>Iniciar progresso semanal</button>
+      <button id="stop" type="button" disabled>Parar progresso semanal</button>
       <button id="settings" type="button">Opções</button>
     </div>
   </main>

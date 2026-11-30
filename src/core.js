@@ -15,22 +15,26 @@ globalThis.WeeklyCatch = (() => {
     return number(match ? match[1] : text);
   };
 
-  function catalogFromTable(table) {
-    const headers = [...(table.tHead?.rows[0]?.cells ?? [])].map(cell => key(cell.innerText));
-    const columns = [
-      headers.findIndex(header => header.startsWith('#id')),
-      headers.indexOf('pokemon'),
-      headers.indexOf('hunt')
-    ];
-    if (columns.includes(-1)) throw new Error('Abra Pokédex → Captura e Shiny no guia.');
-    return [...table.tBodies[0].rows].flatMap(row => {
-      const [rawId, name, hunt] = columns.map(index => clean(row.cells[index]?.innerText));
-      const id = rawId.match(/^#(\d+)$/)?.[1]?.replace(/^0+(?=\d)/, '');
-      const area = hunt.match(/^(.+?),\s*Nv\.?\s*([\d.,]+)$/i);
-      const minLevel = number(area?.[2]);
-      if (!id || !name || !Number.isSafeInteger(minLevel) || minLevel < 1) return [];
-      return [{id, name, region: area[1], minLevel}];
-    });
+  function catalogFromText(text) {
+    const catalog = [];
+    let firstRow = true;
+    for (const [index, line] of text.split(/\r?\n/).entries()) {
+      if (!line.trim()) continue;
+      const fields = line.split('\t').map(clean);
+      const header = firstRow && fields.map(key).join('\t') === 'id\tespecie\tregiao\tnivel';
+      firstRow = false;
+      if (header) continue;
+      const [rawId, name, region, rawLevel] = fields;
+      const id = /^#?\d+$/.test(rawId) ? Number(rawId.replace(/^#/, '')) : NaN;
+      const minLevel = number(rawLevel?.replace(/^(?:nv\.?|nível|nivel|lvl\.?|level)\s+/i, ''));
+      if (fields.length !== 4 || !Number.isSafeInteger(id) || id < 1 || !name || !region ||
+          !Number.isSafeInteger(minLevel) || minLevel < 1) {
+        throw new Error(`Linha ${index + 1} inválida. Use ID, espécie, região e nível em quatro colunas separadas por tabulação.`);
+      }
+      catalog.push({id: String(id), name, region, minLevel});
+    }
+    if (!catalog.length) throw new Error('Cole ao menos uma hunt para importar.');
+    return catalog;
   }
 
   function plan(catalog, trainerLevel, caught) {
@@ -60,5 +64,5 @@ globalThis.WeeklyCatch = (() => {
     return {week: clean(week), caught, count};
   }
 
-  return {clean, key, number, level, catalogFromTable, plan, snapshot};
+  return {clean, key, number, level, catalogFromText, plan, snapshot};
 })();
