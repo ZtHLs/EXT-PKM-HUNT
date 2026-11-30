@@ -419,7 +419,8 @@ function currentHunt() {
       message: action === 'refresh' ? 'Recalculando a sessão…' : 'Conferindo mapa e Top Catch…'};
     (async () => {
       if (!navigator.locks) throw new Error('O navegador não disponibilizou o bloqueio de abas.');
-      await navigator.locks.request('weekly-catch-session', {ifAvailable: true, signal}, async lock => {
+      await navigator.locks.request('weekly-catch-session', {ifAvailable: true}, async lock => {
+        signal.throwIfAborted();
         if (!lock) throw new Error('Já existe uma sessão de captura semanal em outra aba do jogo.');
         if (!canOpenPanel(mapPanel, pokedexPanel)) throw new Error('Feche o painel aberto no jogo para consultar o mapa e a Pokédex.');
         const session = await inspect(signal);

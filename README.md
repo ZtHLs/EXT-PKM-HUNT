@@ -2,7 +2,7 @@
 
 **Fila de hunts para o Top Catch semanal do PokeIdle.io**
 
-Extensão do Chrome · Manifest V3 · Versão 0.5.1
+Extensão do Chrome · Manifest V3 · Versão 0.5.2
 
 A extensão lê o **Mapa** e o **Top Catch** da Pokédex. Ela encontra as espécies que faltam na semana e percorre as hunts liberadas para a conta, do menor nível exigido ao maior, mesmo quando isso significa mudar de região.
 
@@ -21,7 +21,7 @@ A leitura usa o mapa em modo lista e limpa filtros que esconderiam hunts. Em Out
 1. No GitHub, abra **Code → Download ZIP** e extraia a pasta `EXT-PKM-HUNT-main`.
 2. Digite `chrome://extensions` na barra de endereços e ative **Modo do desenvolvedor**.
 3. Clique em **Carregar sem compactação** e selecione a pasta extraída que contém o `manifest.json` na raiz.
-4. No menu de extensões do Chrome, fixe **Pokedex-HUNT Semanal** à barra de ferramentas. Abra ou atualize a aba do jogo.
+4. No menu de extensões do Chrome, fixe **Pokedex-HUNT Semanal**, identificada pela Pokébola azul, à barra de ferramentas. Abra ou atualize a aba do jogo.
 
 Para atualizar uma cópia já instalada, pare o progresso, substitua os arquivos e clique em **Recarregar** no cartão da extensão em `chrome://extensions`. Depois atualize a aba do jogo. [Guia oficial do Chrome](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world)
 

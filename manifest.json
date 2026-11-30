@@ -1,10 +1,22 @@
 {
   "manifest_version": 3,
   "name": "Pokedex-HUNT Semanal",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Encontra espécies pendentes no Top Catch e percorre as hunts liberadas por nível.",
   "permissions": ["activeTab"],
-  "action": {"default_popup": "ui/popup.html"},
+  "icons": {
+    "16": "icons/pokebola-16.png",
+    "32": "icons/pokebola-32.png",
+    "48": "icons/pokebola-48.png",
+    "128": "icons/pokebola-128.png"
+  },
+  "action": {
+    "default_popup": "ui/popup.html",
+    "default_icon": {
+      "16": "icons/pokebola-16.png",
+      "32": "icons/pokebola-32.png"
+    }
+  },
   "content_scripts": [
     {
       "matches": ["https://pokeidle.io/app*"],
