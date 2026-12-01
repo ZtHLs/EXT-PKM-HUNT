@@ -18,15 +18,20 @@ p { margin: 8px 0 14px; }
 #session-details:not([hidden]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px;
+  column-gap: 12px;
+  row-gap: 10px;
   margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid #464759;
+  border-radius: 8px;
+  background: #252633;
 }
-#session-details > div { background: #252633; border-radius: 8px; padding: 8px 10px; }
+#session-details .session-trainer { grid-column: 1 / -1; padding-bottom: 8px; border-bottom: 1px solid #464759; }
+#session-details .session-trainer dd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
 #session-details dt { color: #b2bece; font-size: .78rem; }
 #session-details dd { margin: 1px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; }
-#trainer-name { overflow-wrap: anywhere; }
-#session-details .session-detail { color: #b2bece; font-size: .78rem; font-weight: 400; }
-#session-details .session-clock { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+#trainer-name { min-width: 0; overflow-wrap: anywhere; }
+.trainer-level { color: #b2bece; font-size: .78rem; font-weight: 400; white-space: nowrap; }
 .status {
   background: #252633;
   border: 1px solid #464759;

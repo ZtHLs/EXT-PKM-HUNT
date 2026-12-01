@@ -16,16 +16,18 @@
     <p id="progress" class="muted" hidden></p>
     <progress id="region-progress" aria-label="Espécies confirmadas na região da fila" hidden></progress>
     <dl id="session-details" hidden>
-      <div>
+      <div class="session-trainer">
         <dt>Treinador</dt>
-        <dd id="trainer-name">—</dd>
-        <dd class="session-detail">Nível <span id="trainer-level">—</span></dd>
+        <dd><span id="trainer-name">—</span> <span class="trainer-level">Nv. <span id="trainer-level">—</span></span></dd>
       </div>
       <div>
         <dt>Capturas na sessão</dt>
         <dd id="session-captures">0</dd>
       </div>
-      <div class="session-clock"><dt>Tempo de sessão</dt><dd id="session-time">00:00:00</dd></div>
+      <div>
+        <dt>Tempo de sessão</dt>
+        <dd id="session-time">00:00:00</dd>
+      </div>
     </dl>
     <div id="status" class="status" role="status">
       <p id="status-message"></p>
